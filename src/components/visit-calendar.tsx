@@ -5,6 +5,7 @@ import {useRouter} from 'next/navigation';
 import {CalendarDays,ChevronLeft,ChevronRight,Clock3,Plus,Printer,X} from 'lucide-react';
 import {addDays,calendarDays,dayLabel,minutes,visitLanes,type Visit,type VisitUnit,type CalendarCompany,type Holiday} from '@/lib/calendar';
 import {HolidayDialog} from './visit-holiday-dialog';
+import {CalendarWeekPrint} from './calendar-week-print';
 
 type Props={units:VisitUnit[];visits:Visit[];companies:CalendarCompany[];holidays:Holiday[];date:string;view:'month'|'week';today:string;canEdit:boolean;showCompany:boolean};
 type Selection={visit?:Visit;copy?:Visit;date:string;time:string};
@@ -25,7 +26,7 @@ export function VisitCalendar({units,visits,companies,holidays,date,view,today,c
   const selectedUnit=units.find(unit=>unit.id===unitFilter);
   const visibleHolidays=holidays.filter(h=>!selectedUnit||h.company_id===selectedUnit.company_id);
   const holidaysOn=(day:string)=>visibleHolidays.filter(h=>h.holiday_date===day);
-  const period=view==='month'?dayLabel(date,{month:'long',year:'numeric'}):`${dayLabel(days[0])} – ${dayLabel(days[6])}`;
+  const period=view==='month'?dayLabel(date,{month:'long',year:'numeric'}):new Intl.DateTimeFormat('pt-BR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).formatRange(new Date(days[0]+'T12:00:00Z'),new Date(days[6]+'T12:00:00Z'));
   function holidayText(h:Holiday){
     const scheduled=perDay.get(h.holiday_date)?.some(v=>units.some(u=>u.id===v.unit_id&&u.company_id===h.company_id));
     return `Feriado · ${h.description}${showCompany?' · '+h.company_name:''}${scheduled?'':' · Sem visita programada'}`;
@@ -36,7 +37,9 @@ export function VisitCalendar({units,visits,companies,holidays,date,view,today,c
   const previous=view==='week'?addDays(date,-7):changeMonth(-1),next=view==='week'?addDays(date,7):changeMonth(1);
   const eventColor=(visit:Visit)=>`calendar-color-${Math.max(0,units.findIndex(unit=>unit.id===visit.unit_id))%5}`;
   const open=(day:string,time='08:00')=>{if(canEdit)setSelection({date:day,time});};
-  function Event({visit}:{visit:Visit}){return <button type="button" className={`calendar-event ${eventColor(visit)}`} onClick={()=>setSelection({visit,date:visit.visit_date,time:visit.start_time})} aria-label={`Visita ${visit.unit_code}, ${dayLabel(visit.visit_date)}, ${visit.start_time} a ${visit.end_time}`}><span>{visit.start_time}–{visit.end_time}</span><b>{visit.unit_code}</b><small>{visit.responsible_name||'Sem responsável'}</small></button>;}
+  function visitContent(visit:Visit){return <><span className="visit-time">{visit.start_time}–{visit.end_time}</span><b>{visit.unit_code}</b><small>{visit.responsible_name||'Sem responsável'}</small></>;}
+  function Event({visit}:{visit:Visit}){return <button type="button" className={`calendar-event ${eventColor(visit)}`} onClick={()=>setSelection({visit,date:visit.visit_date,time:visit.start_time})} aria-label={`Visita ${visit.unit_code}, ${dayLabel(visit.visit_date)}, ${visit.start_time} a ${visit.end_time}`}>{visitContent(visit)}</button>;}
+  function printVisit(visit:Visit){return <div key={visit.id} className={`calendar-event ${eventColor(visit)}`}>{visitContent(visit)}{showCompany&&!selectedUnit&&<small>{visit.company_name}</small>}</div>;}
   return <>
     <header className="topbar calendar-topbar"><div><div className="eyebrow">Programação das unidades</div><h1 className="title">Calendário de Visitas</h1><p className="muted">{canEdit?'Monte a programação e acompanhe as visitas de cada unidade.':'Consulta das visitas das suas unidades. Edição disponível apenas ao coordenador.'}</p></div><div className="header-actions"><button className="btn btn-ghost" onClick={()=>window.print()}><Printer size={16}/>Imprimir calendário</button>{canEdit&&<><button className="btn btn-soft" disabled={!companies.length} onClick={()=>openHoliday(date)}>Adicionar feriado</button><button className="btn btn-primary" disabled={!units.some(unit=>unit.active)} onClick={()=>open(date)}><Plus size={16}/>Criar visita</button></>}</div></header>
     {notice&&<div className="notice success-notice" role="status">{notice}</div>}
@@ -84,13 +87,22 @@ export function VisitCalendar({units,visits,companies,holidays,date,view,today,c
       <div className="calendar-footer"><CalendarDays size={15}/>{visible.length} {visible.length===1?'visita':'visitas'} neste período{!units.length?' · Nenhuma unidade atribuída ao seu usuário.':''}{canEdit?' · Clique em um dia ou em uma visita para editar.':' · Clique em uma visita para consultar os detalhes.'}</div>
     </section>
     <section className="calendar-print" aria-label="Programação para impressão">
-      <h1>Calendário de visitas</h1><p>{period} · {selectedUnit?.code||'Todas as unidades disponíveis'}</p>
-      <table><thead><tr>{weekdays.map(day=><th scope="col" key={day}>{day}</th>)}</tr></thead>
-        <tbody>{days.filter((_,index)=>index%7===0).map((start,week)=><tr key={start}>{days.slice(week*7,week*7+7).map(day=><td key={day}>
-          <strong>{dayLabel(day,{day:'2-digit',month:'2-digit'})}</strong>
-          {holidaysOn(day).map(h=><p key={h.id}>{holidayText(h)}</p>)}
-          {perDay.get(day)!.map(v=><p key={v.id}>{v.start_time}–{v.end_time}<br/>{v.unit_code}{showCompany?' · '+v.company_name:''}<br/>{v.responsible_name}</p>)}
-        </td>)}</tr>)}</tbody></table>
+      <header className="calendar-print-header">
+        <div className="print-brand-line"><b className="print-brand">Gaya</b><span>Calendário de Visitas</span></div>
+        <span className="print-timezone"><Clock3 aria-hidden="true" size={12}/>Horário de Brasília</span>
+        <h1>{period.charAt(0).toUpperCase()+period.slice(1)}</h1>
+        <p>{selectedUnit?`${selectedUnit.code}${showCompany?' · '+selectedUnit.company_name:''}`:canEdit?'Todas as unidades':'Todas as minhas unidades'} · {visible.length} {visible.length===1?'visita':'visitas'}</p>
+      </header>
+      {view==='week'
+        ?<CalendarWeekPrint days={days} today={today} perDay={perDay} holidaysOn={holidaysOn} holidayText={holidayText} renderVisit={printVisit}/>
+        :<table className="print-month" aria-label="Calendário mensal de visitas">
+          <thead><tr>{weekdays.map(day=><th scope="col" key={day}>{day}</th>)}</tr></thead>
+          <tbody>{days.filter((_,index)=>index%7===0).map((start,week)=><tr key={start}>{days.slice(week*7,week*7+7).map(day=><td key={day} className={day.slice(0,7)===date.slice(0,7)?undefined:'outside-month'}>
+            <time className={`calendar-date ${day===today?'today':''}`} dateTime={day}>{Number(day.slice(8))}</time>
+            {holidaysOn(day).map(h=><div className="calendar-holiday" key={h.id}>{holidayText(h)}</div>)}
+            {perDay.get(day)!.map(printVisit)}
+          </td>)}</tr>)}</tbody>
+        </table>}
     </section>
     {holidaySelection&&<HolidayDialog holiday={holidaySelection==='new'?undefined:holidaySelection} date={holidayDate} companies={companies} canEdit={canEdit} showCompany={showCompany} onClose={()=>setHolidaySelection(null)} onSaved={message=>{setNotice(message);setHolidaySelection(null);router.refresh();}}/>}
     {selection&&<VisitDialog key={selection.visit?.id||`${selection.date}-${selection.time}`} selection={selection} units={units} canEdit={canEdit} showCompany={showCompany} openHoliday={openHoliday} duplicate={()=>setSelection({copy:selection.visit,date:addDays(selection.date,7),time:selection.time})} close={()=>setSelection(null)} saved={message=>{setNotice(message);setSelection(null);router.refresh();}}/>}

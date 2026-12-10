@@ -1,0 +1,25 @@
+@media print {
+  .calendar-print .print-week { width:100%; table-layout:fixed; border-collapse:collapse; }
+  .print-week-clock { width:13mm; }
+  .calendar-print .print-week th,.calendar-print .print-week td {
+    border:0.2mm solid var(--border); padding:1mm; vertical-align:top; overflow-wrap:anywhere;
+  }
+  .calendar-print .print-week thead { display:table-header-group; }
+  .calendar-print .print-week thead th {
+    padding:1.5mm 1mm; background:#f5f8f6; color:var(--muted); font-size:7pt;
+    font-weight:600; text-align:center; text-transform:uppercase; vertical-align:middle;
+  }
+  .print-week thead time {
+    display:block; width:max-content; margin:1mm auto 0; padding:0.6mm 1.4mm; border:0.2mm solid transparent;
+    border-radius:4mm; color:var(--text); font-size:9pt; line-height:1.1;
+  }
+  .print-week thead time[aria-current="date"] { background:var(--primary-dark); color:white; border-color:var(--primary-dark); }
+  .calendar-print .print-week tbody th {
+    padding-top:1.5mm; background:#f8faf9; color:var(--muted);
+    font-size:7pt; font-variant-numeric:tabular-nums; font-weight:500; text-align:center;
+  }
+  .calendar-print .print-week td { height:auto; }
+  .calendar-print .print-week .print-hour td { height:var(--print-hour-height); }
+  .calendar-print .print-week tr { break-inside:avoid; }
+  .calendar-print .print-week .calendar-holiday { padding:1mm; font-size:7pt; line-height:1.2; }
+}

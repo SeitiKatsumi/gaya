@@ -43,7 +43,15 @@ try{
   assert.equal((ownerHtml.match(/class="calendar-mobile-date"/g)||[]).length,42);
   assert.ok(ownerHtml.includes('calendar-day-agenda')&&!ownerHtml.includes('Agendar visita nesta data'));
   assert.ok(coordinatorHtml.includes('Agendar visita nesta data'));
-  assert.ok((await calendar(coordinator,'week')).includes('Calendário semanal por horário'));
+  const monthlyPrint=ownerHtml.split('aria-label="Programação para impressão"')[1].split('</section>')[0];
+  assert.equal((monthlyPrint.match(/<time /g)||[]).length,42);
+  assert.match(monthlyPrint,/class="calendar-event calendar-color-\d+"/);
+  const weeklyHtml=await calendar(coordinator,'week');
+  assert.ok(weeklyHtml.includes('Calendário semanal por horário'));
+  const weeklyPrint=weeklyHtml.split('aria-label="Programação para impressão"')[1].split('</section>')[0];
+  assert.equal((weeklyPrint.match(/<time /g)||[]).length,7);
+  assert.ok(weeklyPrint.includes('Visitas por dia e hora de início'));
+  assert.match(weeklyPrint,/class="calendar-event calendar-color-\d+"/);
   for(const intent of ['update','cancel'])assert.equal((await post({...input,intent,id},responsible)).status,403);
   assert.equal((await post({...input,intent:'update',id:tag},coordinator)).status,404);
   assert.equal((await post({...input,intent:'update',id,visit_date:'2026-10-06',start_time:'14:00',end_time:'18:00'},coordinator)).status,200);

@@ -41,17 +41,40 @@
   .visit-dialog-actions { flex-wrap:wrap; }
 }
 @media print {
-  @page calendar { size: landscape; margin: 10mm; }
+  @page calendar { size: A4 landscape; margin: 9mm; }
   body:has(.calendar-print) { page: calendar; background: white; }
   .shell:has(.calendar-print) { display: block; }
   .shell:has(.calendar-print) > :not(main),
   main:has(.calendar-print) > :not(.calendar-print) { display: none !important; }
-  .shell:has(.calendar-print) .content { padding: 0; margin: 0; width: 100%; }
-  .calendar-print { display: block; color: #172821; }
-  .calendar-print h1 { font-size: 16pt; margin: 0; }
-  .calendar-print > p { font-size: 10pt; margin: 3mm 0; }
-  .calendar-print table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  .calendar-print th,.calendar-print td { border: 1px solid #b7c5c0; padding: 2mm; vertical-align: top; font-size: 8pt; overflow-wrap: anywhere; }
-  .calendar-print td { height: 18mm; }
-  .calendar-print td p { margin: 1.5mm 0 0; line-height: 1.2; break-inside: avoid; }
+  .shell:has(.calendar-print) .content { padding:0; margin:0; width:100%; overflow:visible; }
+  .calendar-print {
+    display:block; color:var(--text); font:9pt/1.25 Arial,sans-serif;
+    print-color-adjust:exact; -webkit-print-color-adjust:exact;
+  }
+  .calendar-print-header { display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:2mm 5mm; margin-bottom:3mm; break-after:avoid; }
+  .print-brand-line,.print-timezone { display:flex; align-items:center; gap:2.5mm; }
+  .print-brand-line { color:var(--muted); font-size:9pt; }
+  .print-brand { color:var(--primary-dark); font-size:16pt; font-weight:800; letter-spacing:-0.8pt; }
+  .print-timezone { justify-self:end; gap:1mm; color:var(--muted); font-size:8pt; }
+  .calendar-print-header h1 { margin:0; font-size:19pt; font-weight:600; letter-spacing:-0.45pt; }
+  .calendar-print-header p { margin:0; justify-self:end; max-width:95mm; overflow-wrap:anywhere; text-align:right; color:var(--muted); font-size:9pt; }
+  .calendar-print .calendar-event {
+    display:block; height:auto; border-left-width:0.9mm; border-radius:1.2mm; padding:0.85mm 1.2mm;
+    line-height:1.13; overflow:visible; overflow-wrap:anywhere; break-inside:avoid; filter:none;
+  }
+  .calendar-print .visit-time,.calendar-print .calendar-event b,.calendar-print .calendar-event small { display:block; }
+  .calendar-print .visit-time { font-size:7pt; font-variant-numeric:tabular-nums; }
+  .calendar-print .calendar-event b { margin:0.3mm 0; font-size:8.5pt; line-height:1.1; }
+  .calendar-print .calendar-event small { font-size:7pt; line-height:1.14; }
+  .calendar-print .calendar-holiday { font-size:7pt; line-height:1.18; padding:0.8mm 1mm; break-inside:avoid; }
+  .print-month { width:100%; border-collapse:collapse; table-layout:fixed; }
+  .print-month thead { display:table-header-group; }
+  .print-month th { font-size:8pt; font-weight:600; text-align:center; text-transform:uppercase; letter-spacing:0.4pt; color:#48665b; background:#eff6f2; padding:2mm 0; }
+  .print-month th,.print-month td { border:0.22mm solid #ccded6; }
+  .print-month tr { break-inside:avoid; }
+  .print-month td { height:19mm; vertical-align:top; padding:0.7mm 1mm 1mm; }
+  .print-month td.outside-month { background:#f6f9f7; }
+  .print-month .calendar-date { display:grid; place-items:center; margin:0 auto; width:5mm; height:5mm; font:8pt/1 Arial,sans-serif; }
+  .print-month .outside-month .calendar-date:not(.today) { color:#6f8078; }
+  .print-month .calendar-event,.print-month .calendar-holiday { margin-top:0.6mm; }
 }
