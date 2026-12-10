@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./mobile-administration.css";
 
 export const metadata: Metadata = {
   title: { default: "Gaya — Inspeções inteligentes", template: "%s | Gaya" },

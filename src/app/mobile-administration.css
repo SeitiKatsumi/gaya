@@ -1,0 +1,31 @@
+@media (max-width: 900px) {
+  .inspection-list .inspection-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+
+  .inspection-row > :first-child {
+    grid-column: 1 / -1;
+    overflow-wrap: anywhere;
+  }
+
+  .inspection-row > :nth-child(2) {
+    display: inline-flex;
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .inspection-row > :nth-child(3) {
+    display: block;
+    grid-column: 1 / -1;
+    grid-row: 3;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .inspection-row > :nth-child(4) {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+  }
+}

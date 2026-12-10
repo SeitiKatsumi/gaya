@@ -12,6 +12,34 @@
   cursor: pointer;
 }
 .calendar-print { display: none; }
+.calendar-mobile-month,.calendar-swipe-hint { display:none; }
+@media screen and (max-width:680px) {
+  .calendar-month-scroll { display:none; }
+  .calendar-mobile-month { display:block; }
+  .calendar-mobile-month .calendar-weekdays { padding-block:9px; }
+  .calendar-mobile-date {
+    display:grid; place-content:center; justify-items:center; gap:2px;
+    min-width:0; min-height:44px; padding:0; border:0; border-bottom:1px solid var(--border);
+    background:white; color:var(--text); font:inherit; font-weight:600; cursor:pointer;
+  }
+  .calendar-mobile-date[data-outside] { color:var(--muted); background:var(--background); font-weight:400; }
+  .calendar-mobile-date[aria-current="date"] { box-shadow:inset 0 0 0 2px var(--primary-dark); }
+  .calendar-mobile-date[aria-pressed="true"] { background:var(--primary-dark); color:white; }
+  .calendar-day-marks { display:flex; gap:3px; height:5px; }
+  .calendar-day-marks i { width:5px; height:5px; border-radius:50%; background:currentColor; }
+  .calendar-day-marks .holiday-mark { background:#b67a13; }
+  .calendar-day-agenda { display:grid; gap:8px; padding:14px; }
+  .calendar-day-agenda h3 { margin:0; font-size:15px; }
+  .calendar-day-agenda p { margin:0; }
+  .calendar-day-agenda .calendar-event,.calendar-day-agenda .calendar-holiday { min-height:44px; padding:8px 10px; font-size:12px; }
+  .calendar-day-agenda .calendar-event small { font-size:12px; }
+  .calendar-swipe-hint { display:block; margin:0; padding:8px 12px; color:var(--muted); font-size:12px; }
+  .calendar-week-zone,.calendar-hours { position:sticky; left:0; z-index:2; background:white; }
+  .calendar-week-zone { align-self:stretch; align-content:end; }
+  .calendar-card .calendar-arrow,.calendar-switch a { min-height:44px; min-width:44px; }
+  .calendar-switch a { display:grid; place-items:center; }
+  .visit-dialog-actions { flex-wrap:wrap; }
+}
 @media print {
   @page calendar { size: landscape; margin: 10mm; }
   body:has(.calendar-print) { page: calendar; background: white; }

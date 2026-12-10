@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Brand } from './brand';
+import { MobileMenu } from './mobile-menu';
 import type { SessionUser } from '@/lib/auth';
 import { roleLabel } from '@/lib/utils';
 
@@ -40,19 +41,21 @@ export function AppShell({user,children,active='reports'}:{user:SessionUser;chil
     );
   }
 
+  const navigation=links.map(({id,href,icon:Icon,label})=><Link key={id} href={href} aria-current={active===id?'page':undefined} className={active===id?'active':''}><Icon size={17}/>{label}</Link>);
+  const help=<Link className={active==='help'?'active':''} aria-current={active==='help'?'page':undefined} href="/ajuda"><CircleHelp size={17}/>Central de ajuda</Link>;
+  const account=<div className="side-user"><b>{user.name}</b><div className="muted">{roleLabel(user.role)}</div><form action="/api/auth/logout" method="post"><button className="btn btn-ghost" style={{width:'100%',marginTop:12}}><LogOut size={14}/>Sair</button></form></div>;
+  const shortcuts:Record<string,string>={units:'Unidades',calendar:'Calendário',reports:'Relatórios',sent:'Enviados',monthly:'Mensais',plans:'Planos'};
   return <div className="shell">
     <aside className="sidebar">
       <Brand/>
-      <nav className="nav">{links.map(({id,href,icon:Icon,label})=><Link key={id} href={href} className={active===id?'active':''}><Icon size={17}/>{label}</Link>)}</nav>
-      <nav className="nav" style={{marginTop:'auto'}}><Link className={active==='help'?'active':''} href="/ajuda"><CircleHelp size={17}/>Central de ajuda</Link></nav>
-      <div className="side-user"><b>{user.name}</b><div className="muted">{roleLabel(user.role)}</div><form action="/api/auth/logout" method="post"><button className="btn btn-ghost" style={{width:'100%',marginTop:12}}><LogOut size={14}/>Sair</button></form></div>
+      <nav className="nav">{navigation}</nav>
+      <nav className="nav" style={{marginTop:'auto'}}>{help}</nav>
+      {account}
     </aside>
+    <div className="mobile-bar"><Brand/><MobileMenu><nav className="nav" aria-label="Todos os módulos">{navigation}{help}</nav>{account}</MobileMenu></div>
     <main className="content">{children}</main>
-      <nav className={user.role==='INSPECTOR'?'mobile-nav mobile-nav-rt':'mobile-nav'} aria-label="Navegação principal no celular">
-      <Link className={active==='units'?'active':''} href="/unidades"><MapPin size={19}/>Unidades</Link>
-      <Link className={active==='calendar'?'active':''} href="/calendario"><CalendarDays size={19}/>Calendário</Link>
-      <Link className={active==='reports'?'active':''} href="/relatorios"><FileText size={19}/>Relatórios</Link>
-      {user.role!=='INSPECTOR'&&<><Link className={active==='sent'?'active':''} href="/relatorios-enviados"><FileText size={19}/>Enviados</Link><Link className={active==='monthly'?'active':''} href="/relatorios-mensais"><LayoutDashboard size={19}/>Mensais</Link><Link className={active==='plans'?'active':''} href="/planos-de-acao"><ClipboardCheck size={19}/>Planos</Link></>}
+    <nav className={user.role==='INSPECTOR'?'mobile-nav mobile-nav-rt':'mobile-nav'} aria-label="Navegação principal no celular">
+      {links.filter(link=>link.id in shortcuts).map(({id,href,icon:Icon})=><Link key={id} className={active===id?'active':''} aria-current={active===id?'page':undefined} href={href}><Icon size={19}/>{shortcuts[id]}</Link>)}
     </nav>
   </div>;
 }

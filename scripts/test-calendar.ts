@@ -40,6 +40,9 @@ try{
   db.prepare('INSERT INTO visits(id,unit_id,visit_date,start_time,end_time,notes) VALUES(?,?,?,?,?,?)').run(tag,foreignUnit,'2026-10-05','08:00','12:00','Outro cliente');
   const ownerHtml=await calendar(responsible);assert.ok(ownerHtml.includes(id));assert.ok(!ownerHtml.includes(other.data.ids[0]));assert.ok(!ownerHtml.includes(foreignUnit));assert.ok(!ownerHtml.includes('Criar visita'));
   const coordinatorHtml=await calendar(coordinator);assert.ok(coordinatorHtml.includes(id));assert.ok(coordinatorHtml.includes(other.data.ids[0]));assert.ok(!coordinatorHtml.includes(foreignUnit));assert.ok(coordinatorHtml.includes('Criar visita'));
+  assert.equal((ownerHtml.match(/class="calendar-mobile-date"/g)||[]).length,42);
+  assert.ok(ownerHtml.includes('calendar-day-agenda')&&!ownerHtml.includes('Agendar visita nesta data'));
+  assert.ok(coordinatorHtml.includes('Agendar visita nesta data'));
   assert.ok((await calendar(coordinator,'week')).includes('Calendário semanal por horário'));
   for(const intent of ['update','cancel'])assert.equal((await post({...input,intent,id},responsible)).status,403);
   assert.equal((await post({...input,intent:'update',id:tag},coordinator)).status,404);

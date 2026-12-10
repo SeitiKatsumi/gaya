@@ -89,6 +89,15 @@ try{
   redirected(await request(`/api/users/${technician}`,coord,{intent:'deactivate'}),'ok=desativado');assert.equal(db.prepare('SELECT active FROM users WHERE id=?').get(technician)!.active,0);
   assert.equal((await request('/unidades',tech)).status,307);
   const root=await login(`${admin}@test.local`);
+  const activeTechnician=await login(`${foreignTechnician}@test.local`);
+  for(const [session,companyAccess,userAccess] of [[root,true,true],[coord,false,true],[activeTechnician,false,false]] as const){
+    const html=await (await request('/ajuda',session)).text();
+    const menu=html.match(/<dialog\b[^>]*id="mobile-menu"[^>]*>([\s\S]*?)<\/dialog>/)?.[1];
+    assert.ok(menu,'O menu deve permanecer disponível quando a barra lateral está oculta.');
+    assert.equal(menu.includes('href="/empresas"'),companyAccess);
+    assert.equal(menu.includes('href="/usuarios"'),userAccess);
+    for(const dest of ['/relatorios','/ajuda','/api/auth/logout'])assert.ok(menu.includes(`"${dest}"`));
+  }
   redirected(await request(`/api/users/${admin}`,root,{intent:'delete'}),'erro=propria-conta');
   for(const kind of ['users','units']){
     const id=kind==='users'?technician:unit;

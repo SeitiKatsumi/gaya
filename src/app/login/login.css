@@ -1,0 +1,4 @@
+.login-art::before,.login-art::after { pointer-events:none; }
+@media (max-width:680px) {
+  .login-art .muted a { display:inline-flex; align-items:center; min-height:44px; }
+}

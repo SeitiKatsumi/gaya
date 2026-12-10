@@ -16,10 +16,12 @@ export function VisitCalendar({units,visits,companies,holidays,date,view,today,c
   const [unitFilter,setUnitFilter]=useState(''),[selection,setSelection]=useState<Selection|null>(null),[notice,setNotice]=useState('');
   const [holidaySelection,setHolidaySelection]=useState<Holiday|'new'|null>(null),[holidayDate,setHolidayDate]=useState(date);
   function openHoliday(day:string){setSelection(null);setHolidayDate(day);setHolidaySelection('new');}
+  const [dayChoice,setDayChoice]=useState({period:date,day:date});
   const weekScroll=useRef<HTMLDivElement>(null);
   useEffect(()=>{if(view==='week'&&weekScroll.current)weekScroll.current.scrollTop=7*48;},[view,date]);
   const days=calendarDays(date,view),visible=visits.filter(visit=>!unitFilter||visit.unit_id===unitFilter);
   const perDay=new Map(days.map(day=>[day,visible.filter(visit=>visit.visit_date===day)]));
+  const selectedDay=dayChoice.period===date?dayChoice.day:date;
   const selectedUnit=units.find(unit=>unit.id===unitFilter);
   const visibleHolidays=holidays.filter(h=>!selectedUnit||h.company_id===selectedUnit.company_id);
   const holidaysOn=(day:string)=>visibleHolidays.filter(h=>h.holiday_date===day);
@@ -40,8 +42,8 @@ export function VisitCalendar({units,visits,companies,holidays,date,view,today,c
     {notice&&<div className="notice success-notice" role="status">{notice}</div>}
     <section className="card calendar-card">
       <div className="calendar-toolbar">
-        <div className="calendar-navigation"><Link className="btn btn-ghost" href={link(today)}>Hoje</Link><Link className="calendar-arrow" href={link(previous)} aria-label={view==='month'?'Mês anterior':'Semana anterior'}><ChevronLeft size={19}/></Link><Link className="calendar-arrow" href={link(next)} aria-label={view==='month'?'Próximo mês':'Próxima semana'}><ChevronRight size={19}/></Link><h2>{view==='month'?dayLabel(date,{month:'long',year:'numeric'}):`${dayLabel(days[0],{day:'numeric',month:'short'})} – ${dayLabel(days[6],{day:'numeric',month:'short',year:'numeric'})}`}</h2></div>
-        <div className="calendar-switch" aria-label="Visualização"><Link className={view==='month'?'selected':''} href={link(date,'month')}>Mês</Link><Link className={view==='week'?'selected':''} href={link(date,'week')}>Semana</Link></div>
+        <div className="calendar-navigation"><Link className="btn btn-ghost" href={link(today)} onClick={()=>setDayChoice({period:today,day:today})}>Hoje</Link><Link className="calendar-arrow" href={link(previous)} aria-label={view==='month'?'Mês anterior':'Semana anterior'}><ChevronLeft size={19}/></Link><Link className="calendar-arrow" href={link(next)} aria-label={view==='month'?'Próximo mês':'Próxima semana'}><ChevronRight size={19}/></Link><h2>{view==='month'?dayLabel(date,{month:'long',year:'numeric'}):`${dayLabel(days[0],{day:'numeric',month:'short'})} – ${dayLabel(days[6],{day:'numeric',month:'short',year:'numeric'})}`}</h2></div>
+        <div className="calendar-switch" aria-label="Visualização"><Link className={view==='month'?'selected':''} href={link(date,'month')}>Mês</Link><Link className={view==='week'?'selected':''} href={link(view==='month'?selectedDay:date,'week')}>Semana</Link></div>
       </div>
       <div className="calendar-filters">
         <label>Mês<select aria-label="Mês do calendário" value={date.slice(5,7)} onChange={event=>router.push(link(`${date.slice(0,4)}-${event.target.value}-01`))}>{months.map((month,i)=><option value={String(i+1).padStart(2,'0')} key={month}>{month}</option>)}</select></label>
@@ -49,6 +51,24 @@ export function VisitCalendar({units,visits,companies,holidays,date,view,today,c
         <label>Unidade<select aria-label="Filtrar unidade" value={unitFilter} onChange={event=>setUnitFilter(event.target.value)}><option value="">{canEdit?'Todas as unidades':'Todas as minhas unidades'}</option>{units.map(unit=><option key={unit.id} value={unit.id}>{unit.code}{showCompany?` · ${unit.company_name}`:''}</option>)}</select></label>
         <span className="calendar-timezone"><Clock3 size={13}/>Horário de Brasília</span>
       </div>
+      {view==='month'&&<section className="calendar-mobile-month" aria-label="Calendário mensal">
+        <div className="calendar-weekdays" aria-hidden="true">{weekdays.map(day=><span key={day}>{day}</span>)}</div>
+        <div className="calendar-month-grid">{days.map(day=>{
+          const visits=perDay.get(day)!,feriados=holidaysOn(day),outside=day.slice(0,7)!==date.slice(0,7);
+          return <button type="button" key={day} className="calendar-mobile-date" aria-pressed={day===selectedDay} aria-current={day===today?'date':undefined}
+            data-outside={outside||undefined} aria-label={`${dayLabel(day)}, ${visits.length} visita${visits.length===1?'':'s'}${feriados.length?', feriado':''}`}
+            onClick={()=>{if(outside)router.push(link(day));else setDayChoice({period:date,day});}}>
+            <span>{Number(day.slice(8))}</span><span className="calendar-day-marks" aria-hidden="true">{visits.length>0&&<i/>}{feriados.length>0&&<i className="holiday-mark"/>}</span>
+          </button>;
+        })}</div>
+        <div className="calendar-day-agenda" aria-live="polite">
+          <h3>{dayLabel(selectedDay,{weekday:'long',day:'numeric',month:'long'})}</h3>
+          {holidayLabels(selectedDay)}{perDay.get(selectedDay)?.map(visit=><Event key={visit.id} visit={visit}/>)}
+          {!perDay.get(selectedDay)?.length&&!holidaysOn(selectedDay).length&&<p className="muted">Nenhuma visita programada.</p>}
+          {canEdit&&<button type="button" className="btn btn-soft" onClick={()=>open(selectedDay)}>Agendar visita nesta data</button>}
+        </div>
+      </section>}
+      {view==='week'&&<p className="calendar-swipe-hint">Deslize a grade para ver os outros dias e horários.</p>}
       {view==='month'?<div className="calendar-month-scroll" tabIndex={0} role="region" aria-label="Calendário mensal">
         <div className="calendar-month"><div className="calendar-weekdays">{weekdays.map(day=><span key={day}>{day}</span>)}</div><div className="calendar-month-grid">{days.map(day=><div key={day} className={`calendar-day ${day.slice(0,7)!==date.slice(0,7)?'outside-month':''}`}>
           <div className="calendar-day-head">{canEdit?<button className={`calendar-date ${day===today?'today':''}`} aria-label={`Criar visita em ${dayLabel(day)}`} onClick={()=>open(day)}>{Number(day.slice(8))}</button>:<span className={`calendar-date ${day===today?'today':''}`}>{Number(day.slice(8))}</span>}</div>

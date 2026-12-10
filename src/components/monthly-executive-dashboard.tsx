@@ -1,6 +1,6 @@
 'use client';
 
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import type {ExecutiveMonthly,ExecutiveUnit} from '@/lib/monthly-executive';
 
@@ -61,7 +61,14 @@ export function MonthlyExecutiveDashboard({data,canReview,returnTo,showCompany=f
 function Metric({label,value,note,tone}:{label:string;value:string;note:string;tone:string}){return <div className={`monthly-kpi monthly-kpi-${tone}`}><h3>{label}</h3><strong>{value}</strong><p>{note}</p></div>;}
 function Highlight({label,units,metric}:{label:string;units:ExecutiveUnit[];metric:(unit:ExecutiveUnit)=>string}){return <div className="monthly-highlight"><span>{label}</span><b>{units.length?units.map(unit=>unit.code).join(', '):'Sem dados'}</b>{units.length>0&&<small>{metric(units[0])}{units.length>1?' · empate':''}</small>}</div>;}
 function ParetoChart({data}:{data:ExecutiveMonthly}){
-  const width=640,height=260,left=44,right=46,top=20,bottom=40,plotWidth=width-left-right,plotHeight=height-top-bottom,max=Math.max(...data.pareto.map(cause=>cause.count)),step=plotWidth/data.pareto.length;
+  const svg=useRef<SVGSVGElement>(null),[width,setWidth]=useState(640);
+  useEffect(()=>{
+    if(!svg.current)return;
+    const observer=new ResizeObserver(([entry])=>{const next=Math.round(entry.contentRect.width);if(next>0)setWidth(next);});
+    observer.observe(svg.current);
+    return()=>observer.disconnect();
+  },[]);
+  const height=260,left=44,right=46,top=20,bottom=40,plotWidth=width-left-right,plotHeight=height-top-bottom,max=Math.max(...data.pareto.map(cause=>cause.count)),step=plotWidth/data.pareto.length;
   const points=data.pareto.map((cause,index)=>`${left+step*(index+.5)},${top+plotHeight*(1-cause.cumulativePercent/100)}`).join(' ');
-  return <svg className="monthly-pareto-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Gráfico de Pareto das não conformidades" aria-describedby="monthly-pareto-description"><desc id="monthly-pareto-description">Barras mostram as ocorrências dos motivos numerados na tabela abaixo. A linha mostra o percentual acumulado de todas as ocorrências do mês.</desc>{[0,.5,1].map(fraction=><g key={fraction}><line x1={left} y1={top+plotHeight*(1-fraction)} x2={width-right} y2={top+plotHeight*(1-fraction)} stroke="#d7e5e1"/><text x={left-8} y={top+plotHeight*(1-fraction)+4} textAnchor="end">{(max*fraction).toLocaleString('pt-BR',{maximumFractionDigits:1})}</text><text x={width-right+8} y={top+plotHeight*(1-fraction)+4}>{fraction*100}%</text></g>)}{data.pareto.map((cause,index)=><g key={index}><rect x={left+step*index+step*.16} y={top+plotHeight*(1-cause.count/max)} width={step*.68} height={plotHeight*cause.count/max} rx={4} fill="#397a67"/><text x={left+step*(index+.5)} y={height-18} textAnchor="middle">{index+1}</text></g>)}<polyline points={points} fill="none" stroke="#aa7a2d" strokeWidth={3}/>{data.pareto.map((cause,index)=><circle key={index} cx={left+step*(index+.5)} cy={top+plotHeight*(1-cause.cumulativePercent/100)} r={4} fill="#aa7a2d" stroke="white" strokeWidth={1.5}/>)}<text x={left} y={height-3}>Motivo observado (n.º)</text></svg>;
+  return <svg ref={svg} className="monthly-pareto-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Gráfico de Pareto das não conformidades" aria-describedby="monthly-pareto-description"><desc id="monthly-pareto-description">Barras mostram as ocorrências dos motivos numerados na tabela abaixo. A linha mostra o percentual acumulado de todas as ocorrências do mês.</desc>{[0,.5,1].map(fraction=><g key={fraction}><line x1={left} y1={top+plotHeight*(1-fraction)} x2={width-right} y2={top+plotHeight*(1-fraction)} stroke="#d7e5e1"/><text x={left-8} y={top+plotHeight*(1-fraction)+4} textAnchor="end">{(max*fraction).toLocaleString('pt-BR',{maximumFractionDigits:1})}</text><text x={width-right+8} y={top+plotHeight*(1-fraction)+4}>{fraction*100}%</text></g>)}{data.pareto.map((cause,index)=><g key={index}><rect x={left+step*index+step*.16} y={top+plotHeight*(1-cause.count/max)} width={step*.68} height={plotHeight*cause.count/max} rx={4} fill="#397a67"/><text x={left+step*(index+.5)} y={height-18} textAnchor="middle">{index+1}</text></g>)}<polyline points={points} fill="none" stroke="#aa7a2d" strokeWidth={3}/>{data.pareto.map((cause,index)=><circle key={index} cx={left+step*(index+.5)} cy={top+plotHeight*(1-cause.cumulativePercent/100)} r={4} fill="#aa7a2d" stroke="white" strokeWidth={1.5}/>)}<text x={left} y={height-3}>Motivo observado (n.º)</text></svg>;
 }
