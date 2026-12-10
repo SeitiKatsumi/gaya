@@ -1,0 +1,29 @@
+.calendar-holiday {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid #ead3a9;
+  border-radius: 5px;
+  background: #fff1d8;
+  color: #62461c;
+  font: inherit;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  text-align: left;
+  cursor: pointer;
+}
+.calendar-print { display: none; }
+@media print {
+  @page calendar { size: landscape; margin: 10mm; }
+  body:has(.calendar-print) { page: calendar; background: white; }
+  .shell:has(.calendar-print) { display: block; }
+  .shell:has(.calendar-print) > :not(main),
+  main:has(.calendar-print) > :not(.calendar-print) { display: none !important; }
+  .shell:has(.calendar-print) .content { padding: 0; margin: 0; width: 100%; }
+  .calendar-print { display: block; color: #172821; }
+  .calendar-print h1 { font-size: 16pt; margin: 0; }
+  .calendar-print > p { font-size: 10pt; margin: 3mm 0; }
+  .calendar-print table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .calendar-print th,.calendar-print td { border: 1px solid #b7c5c0; padding: 2mm; vertical-align: top; font-size: 8pt; overflow-wrap: anywhere; }
+  .calendar-print td { height: 18mm; }
+  .calendar-print td p { margin: 1.5mm 0 0; line-height: 1.2; break-inside: avoid; }
+}

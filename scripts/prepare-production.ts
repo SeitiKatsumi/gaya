@@ -4,11 +4,14 @@ import crypto from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {execFileSync} from 'node:child_process';
 import bcrypt from 'bcryptjs';
+import {backup} from './backup.ts';
 
 // ponytail: one release migration; snapshot persistent data before touching its schema.
 const database=path.resolve(process.env.DATABASE_URL?.replace(/^file:/,'')||'data/gaya.sqlite');
 const storage=path.resolve(process.env.STORAGE_PATH||'storage');
 const backups=path.resolve(process.env.BACKUP_PATH||'backups');
+const decemberArchive=path.join(backups,'gaya-before-adjustments-20261208.tar.gz');
+if(fs.existsSync(database)&&!fs.existsSync(decemberArchive))backup(database,storage,decemberArchive);
 const marker=path.join(backups,'gaya-scope-20261005.complete');
 if(!fs.existsSync(marker)){
   fs.mkdirSync(backups,{recursive:true});

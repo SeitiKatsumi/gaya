@@ -9,8 +9,8 @@ export function reportInspection(id:string){return db.prepare(`SELECT i.*,un.nam
 export function reportStorage(){return path.resolve(/*turbopackIgnore: true*/ process.env.STORAGE_PATH||path.join(/*turbopackIgnore: true*/ process.cwd(),'storage'));}
 export async function buildReportPdf(inspection:ExportInspection){
   if(isVisitReport(inspection)){
-    const root=reportStorage(),files=db.prepare("SELECT item_id,original_name name,path FROM evidences WHERE inspection_id=? AND kind='PHOTO' ORDER BY created_at").all(inspection.id) as {item_id:string;name:string;path:string}[];
-    const photos=files.flatMap(file=>{const full=path.resolve(/*turbopackIgnore: true*/ file.path);return full.startsWith(root+path.sep)&&fs.existsSync(full)?[{item_id:file.item_id,name:file.name,data:fs.readFileSync(full)}]:[];});
+    const root=reportStorage(),files=db.prepare("SELECT id,item_id,original_name name,path FROM evidences WHERE inspection_id=? AND kind='PHOTO' ORDER BY created_at").all(inspection.id) as {id:string;item_id:string;name:string;path:string}[];
+    const photos=files.flatMap(file=>{const full=path.resolve(/*turbopackIgnore: true*/ file.path);return full.startsWith(root+path.sep)&&fs.existsSync(full)?[{id:file.id,item_id:file.item_id,name:file.name,data:fs.readFileSync(full)}]:[];});
     return createVisitReport(inspection,filledItems(inspection),priorPlans(inspection),photos);
   }
   const answers=db.prepare('SELECT item_id,answer,compliance,comment FROM responses WHERE inspection_id=? AND is_current=1').all(inspection.id) as {item_id:string;answer:string;compliance:string;comment:string}[];

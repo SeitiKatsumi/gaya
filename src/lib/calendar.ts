@@ -1,4 +1,6 @@
-export type VisitUnit={id:string;code:string;name:string;company_name:string;responsible_name:string|null;active:number};
+export type VisitUnit={id:string;code:string;name:string;company_id:string;company_name:string;responsible_name:string|null;active:number};
+export type Holiday={id:string;company_id:string;company_name:string;holiday_date:string;description:string};
+export type CalendarCompany={id:string;name:string};
 export type Visit={id:string;unit_id:string;visit_date:string;start_time:string;end_time:string;notes:string;series_id:string|null;unit_code:string;responsible_name:string|null;company_name:string};
 
 export function validDate(value:string){

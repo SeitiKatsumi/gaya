@@ -1,5 +1,6 @@
+import {isVisitEntry,positionCategories} from './visit-entries.ts';
 import PDFDocument from 'pdfkit/js/pdfkit.standalone.js';
-import {statusLabel} from './utils.ts';
+import {statusLabel,visitStartLabel} from './utils.ts';
 import type {FilledItem,PriorPlan} from './received-reports.ts';
 
 export type ReportInspection = {
@@ -97,12 +98,25 @@ export async function createInspectionReport(inspection:ReportInspection,items:R
   return finished;
 }
 
-export async function createVisitReport(inspection:ReportInspection&{unit_code:string;received_at:string|null;send_due_date:string|null},items:FilledItem[],plans:PriorPlan[],photos:{item_id:string;name:string;data:Buffer}[]){
+type ReportPhoto={id?:string;item_id:string;name:string;data:Buffer};
+
+function reportPhoto(doc:PDFKit.PDFDocument,photo:ReportPhoto,label:string){
+  ensureSpace(doc,170);
+  const top=doc.y;
+  try{
+    doc.image(`data:${photo.data[0]===0x89?'image/png':'image/jpeg'};base64,${photo.data.toString('base64')}`,PAGE.left,top,{fit:[240,130]});
+    doc.y=top+138;
+  }catch{doc.y=top;}
+  infoRow(doc,label,photo.name);
+}
+
+export async function createVisitReport(inspection:ReportInspection&{unit_code:string;filling_started_at?:string|null;received_at:string|null;send_due_date:string|null},items:FilledItem[],plans:PriorPlan[],photos:ReportPhoto[]){
   const doc=new PDFDocument({size:'A4',margins:{top:52,bottom:120,left:52,right:52},bufferPages:true,info:{Title:safePdfText(`Relatório ${inspection.unit_code}`),Author:'Gaya'}});
   const chunks:Buffer[]=[];const finished=new Promise<Buffer>((resolve,reject)=>{doc.on('data',(chunk:Buffer)=>chunks.push(chunk));doc.on('end',()=>resolve(Buffer.concat(chunks)));doc.on('error',reject);});
   doc.fillColor(COLORS.green).font('Helvetica-Bold').fontSize(25).text('Gaya');
   doc.moveDown(.6).fillColor(COLORS.ink).fontSize(18).text(safePdfText(`Relatório de ${inspection.unit_code}`));
   doc.moveDown(.5);infoRow(doc,'Data da visita',dateLabel(inspection.planned_start));infoRow(doc,'Responsável Técnico',inspection.inspector_name||'Não informado');infoRow(doc,'Situação',statusLabel(inspection.status));
+  if(inspection.filling_started_at)infoRow(doc,'Início do preenchimento (Brasília)',visitStartLabel(inspection.filling_started_at));
   if(inspection.received_at)infoRow(doc,'Recebido em',new Date(inspection.received_at.includes('T')?inspection.received_at:inspection.received_at.replace(' ','T')+'Z').toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}));
   if(inspection.send_due_date)infoRow(doc,'Data limite de envio',dateLabel(inspection.send_due_date));
   let section='';
@@ -117,9 +131,25 @@ export async function createVisitReport(inspection:ReportInspection&{unit_code:s
       infoRow(doc,'Área/Departamento',item.section||item.area);for(const [field,label] of planFields)infoRow(doc,label,item.details[field]||'—');
     }else if(item.response_type==='PLAN_REVIEW'){
       for(const check of item.details.checks||[]){const plan=plans.find(plan=>plan.id===check.id);infoRow(doc,'Plano anterior',plan?`${plan.department} - ${dateLabel(plan.date)} - ${plan.details.nonconformities||''}`:'Plano anterior');infoRow(doc,'Concluído?',check.answer);infoRow(doc,'Observações',check.comment||'—');}
+    }else if(isVisitEntry(item.response_type)){
+      const position=item.response_type==='POSITION';
+      const entries=item.details.entries||[];
+      const attachments=new Map(photos.filter(photo=>photo.item_id===item.id).map(photo=>[photo.id,photo]));
+      for(const category of position?positionCategories:['']){
+        const group=entries.filter(entry=>entry.category===category);
+        if(category&&group.length)sectionTitle(doc,category);
+        group.forEach((entry,index)=>{
+          sectionTitle(doc,`${position?'Posição':'Observação'} ${index+1}`);
+          if(entry.comment)infoRow(doc,position?'Comentário':'Observação',entry.comment);
+          if(entry.audio)infoRow(doc,'Áudio','Disponível no relatório digital');
+          for(const id of entry.photos){const photo=attachments.get(id);if(photo)reportPhoto(doc,photo,position?'Foto do problema':'Foto da observação');}
+          const labelPhoto=entry.labelPhoto&&attachments.get(entry.labelPhoto);
+          if(labelPhoto)reportPhoto(doc,labelPhoto,'Foto da etiqueta da posição');
+        });
+      }
     }else{
       infoRow(doc,'Área/Departamento',item.section||item.area);infoRow(doc,'Sim / Não',item.answer);infoRow(doc,'Transcrição do áudio / Observações',item.comment||'—');
-      for(const photo of photos.filter(photo=>photo.item_id===item.id)){ensureSpace(doc,170);const top=doc.y;try{doc.image(`data:${photo.data[0]===0x89?'image/png':'image/jpeg'};base64,${photo.data.toString('base64')}`,PAGE.left,top,{fit:[240,130]});doc.y=top+138;infoRow(doc,'Foto associada',photo.name);}catch{doc.y=top;infoRow(doc,'Foto anexada ao relatório',photo.name);}}
+      for(const photo of photos.filter(photo=>photo.item_id===item.id))reportPhoto(doc,photo,'Foto associada');
     }
   }
   const range=doc.bufferedPageRange();

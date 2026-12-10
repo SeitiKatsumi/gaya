@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import {db} from '../src/lib/db.ts';
 
 // ponytail: HTTP checks against the local server; temporary records are removed in finally.
-const base='http://localhost:3000';
+const base=process.env.TEST_APP_URL||'http://localhost:3000';
 const prefix=`permission-${Date.now()}`;
 const password='LocalTest123!';
 const company=`${prefix}-company`,other=`${prefix}-other`,coordinator=`${prefix}-coordinator`,technician=`${prefix}-technician`,foreignTechnician=`${prefix}-foreign-rt`,imported=`${prefix}-imported`,directImported=`${prefix}-direct-imported`,admin=`${prefix}-admin`,unit=`${prefix}-unit`,foreignUnit=`${prefix}-foreign`,inspection=`${prefix}-inspection`;
@@ -23,7 +23,8 @@ try{
   const snapshot=JSON.stringify({items:db.prepare('SELECT * FROM template_items WHERE id=?').all(prefix)});
   db.prepare("INSERT INTO inspections(id,company_id,unit_id,template_id,control_code,title,status,inspector_id,progress,template_snapshot) VALUES(?,?,?,?,?,?,'IN_REVIEW',?,100,?)").run(inspection,company,unit,prefix,prefix,'Inspeção de teste',technician,snapshot);
   db.prepare("INSERT INTO responses(id,inspection_id,item_id,user_id,answer,compliance,comment) VALUES(?,?,?,?,'Não','NON_COMPLIANT','Resposta enviada pelo RT')").run(`${prefix}-response`,inspection,prefix,technician);
-  const coord=await login(`${coordinator}@test.local`),tech=await login(`${technician}@test.local`);
+  const coord=await login(`${coordinator}@test.local`);
+  let tech=await login(`${technician}@test.local`);
   const userFields={name:'Responsável de teste',email:`${prefix}-new@test.local`,password,role:'INSPECTOR',company_id:other};
   assert.equal((await request('/api/users',coord,userFields,'https://origem-invalida.example')).status,403);
   assert.ok(!db.prepare('SELECT id FROM users WHERE email=?').get(userFields.email));
@@ -37,6 +38,8 @@ try{
   assert.equal((await request(`/api/users/${technician}`,coord,{name:'Nome malicioso',email:`${technician}@test.local`,password:'',role:'INSPECTOR',active:'1'},'https://origem-invalida.example')).status,403);
   assert.equal(db.prepare('SELECT name FROM users WHERE id=?').get(technician)!.name,technician);
   assert.equal((await request('/api/users',coord,{...userFields,role:'SUPER_ADMIN'})).status,403);
+  assert.equal((await request('/api/users',coord,{...userFields,role:'SUPERVISOR'})).status,403);
+  assert.equal((await request(`/api/users/${technician}`,coord,{name:'RT de teste',role:'SUPERVISOR',active:'1'})).status,403);
   const createdUser=await request('/api/users',coord,userFields);assert.equal(createdUser.status,303);
   const createdUserId=new URL(createdUser.headers.get('location')!).pathname.split('/')[2],newUser=db.prepare('SELECT * FROM users WHERE id=?').get(createdUserId)!;
   assert.equal(newUser.company_id,company);assert.equal(newUser.role,'INSPECTOR');assert.ok(bcrypt.compareSync(password,String(newUser.password_hash)));
@@ -51,7 +54,9 @@ try{
   assert.equal(db.prepare('SELECT name FROM users WHERE id=?').get(technician)!.name,technician);
   const changedEmail=`${prefix}-edited@test.local`,changedPassword='UpdatedUser123!';
   redirected(await request(`/api/users/${technician}`,coord,{name:'Responsável editado',email:changedEmail.toUpperCase(),password:changedPassword,role:'INSPECTOR',active:'1',company_id:other}),'ok=1');
-  const edited=db.prepare('SELECT * FROM users WHERE id=?').get(technician)!;assert.equal(edited.email,changedEmail);assert.equal(edited.name,'Responsável editado');assert.equal(edited.company_id,company);assert.ok(bcrypt.compareSync(changedPassword,String(edited.password_hash)));await login(changedEmail,changedPassword);
+  const edited=db.prepare('SELECT * FROM users WHERE id=?').get(technician)!;assert.equal(edited.email,changedEmail);assert.equal(edited.name,'Responsável editado');assert.equal(edited.company_id,company);assert.ok(bcrypt.compareSync(changedPassword,String(edited.password_hash)));
+  assert.equal((await request('/unidades',tech)).status,307);
+  tech=await login(changedEmail,changedPassword);
   const importedFields={name:'Responsável importado',email:`${imported}@importado.invalid`,password:'',role:'INSPECTOR',active:'1'};
   for(const fields of [importedFields,{...importedFields,password:changedPassword},{...importedFields,email:`${imported}@example.com`},{...importedFields,email:`${imported}@example.com`,active:'0'}])redirected(await request(`/api/users/${imported}`,coord,fields),'erro=ativacao');
   const unchangedImport=db.prepare('SELECT email,active FROM users WHERE id=?').get(imported)!;assert.equal(unchangedImport.email,importedFields.email);assert.equal(unchangedImport.active,0);
@@ -83,9 +88,25 @@ try{
   assert.equal((await request(`/unidades/${unit}`,tech)).status,404);
   redirected(await request(`/api/users/${technician}`,coord,{intent:'deactivate'}),'ok=desativado');assert.equal(db.prepare('SELECT active FROM users WHERE id=?').get(technician)!.active,0);
   assert.equal((await request('/unidades',tech)).status,307);
+  const root=await login(`${admin}@test.local`);
+  redirected(await request(`/api/users/${admin}`,root,{intent:'delete'}),'erro=propria-conta');
+  for(const kind of ['users','units']){
+    const id=kind==='users'?technician:unit;
+    assert.equal((await request(`/api/${kind}/${id}`,coord,{intent:'delete'})).status,403);
+    redirected(await request(`/api/${kind}/${id}`,root,{intent:'delete'}),'ok=excluid');
+    const section=kind==='users'?'usuarios':'unidades';
+    assert.equal((await request(`/${section}/${id}`,root)).status,404);
+    const list=await (await request(`/${section}`,root)).text();
+    assert.ok(!list.includes(`href="/${section}/${id}"`));
+    assert.ok(db.prepare(`SELECT id FROM ${kind} WHERE id=? AND active=0 AND deleted_at IS NOT NULL`).get(id));
+  }
+  assert.ok(db.prepare(`SELECT r.id FROM responses r JOIN users u ON u.id=r.user_id JOIN inspections i ON i.id=r.inspection_id
+    JOIN units un ON un.id=i.unit_id WHERE u.id=? AND un.id=?`).get(technician,unit));
+  assert.ok(db.prepare("SELECT id FROM audit_logs WHERE action='USER_DELETED' AND entity_id=?").get(technician));
+  assert.ok(db.prepare("SELECT id FROM audit_logs WHERE action='UNIT_DELETED' AND entity_id=?").get(unit));
   console.log('Permissões HTTP validadas: origem, e-mail único, edição de RT, ativação importada, bloqueio da própria conta, isolamento, consulta, atribuição e revisão.');
 }finally{
-  db.prepare('DELETE FROM audit_logs WHERE company_id IN (?,?)').run(company,other);
+  db.prepare('DELETE FROM audit_logs WHERE company_id IN (?,?) OR user_id=?').run(company,other,admin);
   db.prepare('DELETE FROM responses WHERE inspection_id=?').run(inspection);
   db.prepare('DELETE FROM nonconformities WHERE inspection_id=?').run(inspection);
   db.prepare('DELETE FROM report_section_reviews WHERE inspection_id=?').run(inspection);

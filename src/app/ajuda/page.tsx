@@ -39,13 +39,18 @@ export default async function Help(){
           ['Escolha a visualização','Use Mês ou Semana, Hoje, setas e filtros de unidade.'],
           ['Programe uma visita','Como coordenador, clique em Criar visita ou em um dia. Informe unidade, data, início, término e observações. O responsável vem do cadastro da unidade.'],
           ['Repita semanalmente','Marque a recorrência e escolha uma data final, por até um ano.'],
-          ['Ajuste uma ocorrência','Clique em uma visita para editar ou cancelar. A alteração vale para aquela ocorrência e preserva o histórico. O RT abre os detalhes somente para consulta.'],
+          ['Cancele uma repetição','Abra a visita e escolha cancelar apenas esta ocorrência ou também as futuras da série. As datas anteriores continuam no histórico.'],
+          ['Registre um feriado','Ao criar um evento, escolha Feriado e informe a descrição. O aviso aparece na data para a empresa inteira.'],
+          ['Imprima a agenda','Escolha a semana ou o mês e a unidade desejada. Use Imprimir para gerar a agenda com esses filtros.'],
           ['Inicie o relatório','No detalhe da visita, o atalho para o relatório já seleciona unidade e data.'],
         ]}/>
       </HelpSection>
       <HelpSection id="preenchimento" title="Preencher uma visita" intro="O checklist é compartilhado entre as unidades. As visitas semanais verificam partes do roteiro; a cobertura mensal reúne os itens verificados ao longo do mês.">
         <Steps items={[
-          ['Documentação','Registre se o documento está presente e vigente. Quando Sim, informe a disponibilização física ou digital e o vencimento. Periodicidade e quantidade de exemplares seguem o roteiro.'],
+          ['Retome uma visita','Escolha Preencher na listagem. Selecionar a mesma unidade e data em Novo relatório também reabre a visita. O sistema registra o início do preenchimento pelo RT em horário de Brasília.'],
+          ['Documentação','Escolha a categoria e o documento nos seletores. Registre presença e vigência. Quando Sim, informe a disponibilização física ou digital e o vencimento.'],
+          ['Verificação de Posições','Escolha a categoria. Para cada posição, anexe a foto do produto ou problema e a da etiqueta. Registre seu comentário por texto ou áudio e salve antes da próxima posição.'],
+          ['Observações gerais','Use este departamento para registrar ocorrências fora do roteiro, com texto, foto ou áudio.'],
           ['Verificação técnica','Escolha o departamento e responda uma pergunta por vez. Salvar e continuar avança; anterior e próximo permitem conferir as respostas. Perguntas condicionais aparecem conforme a resposta anterior.'],
           ['Plano de ação','Para o setor visitado, registre não conformidades, medidas imediatas, ações corretivas, ações preventivas e responsáveis.'],
           ['Verifique planos anteriores','Confira os planos aprovados em visitas anteriores da mesma unidade e registre conclusão Sim/Não e observação.'],
@@ -54,7 +59,7 @@ export default async function Help(){
       </HelpSection>
       <HelpSection id="evidencias" title="Fotos e áudio" intro="Fotos, áudio e observações são opcionais nos relatórios de visita. Confira o texto transcrito antes de salvar a resposta.">
         <Steps items={[
-          ['Adicione uma foto','Escolha a câmera ou um arquivo. JPEG e PNG entram no PDF; outras fotos compatíveis são convertidas para JPEG. Limite por foto: 15 MB.'],
+          ['Adicione fotos','Use Foto para fotografar novamente ou Galeria para escolher várias imagens. Confira os nomes na lista e remova qualquer seleção antes de salvar. O limite por foto é de 15 MB.'],
           ['Grave ou envie áudio','Use Gravar áudio e permita o microfone quando solicitado, ou envie um arquivo existente. Pare a gravação e ouça a prévia. Limite por áudio: 50 MB.'],
           ['Revise a transcrição','Aguarde a transcrição automática nas observações e corrija o que precisar. Se falhar, mantenha o áudio e digite o texto.'],
           ['Salve a resposta','Os anexos são enviados com o salvamento do item. Confira a confirmação e a visualização dos arquivos antes de sair.'],
@@ -65,7 +70,7 @@ export default async function Help(){
           ['Recebimento e prazo','O envio pelo RT registra o recebimento e a data limite de dois dias úteis, de segunda a sexta-feira. Uma devolução não reinicia esse prazo.'],
           ['Examine as seções','Em Relatórios Recebidos, clique em Examinar. Durante a revisão, a coordenação pode editar as respostas e conferir fotos e observações.'],
           ['Aprove ou solicite correção','Aprove cada seção conferida ou reprove com um motivo. A devolução fica visível ao RT.'],
-          ['Corrija e reenvie','O RT pode corrigir as seções devolvidas; as seções aprovadas permanecem bloqueadas. O histórico conserva os salvamentos e revisões.'],
+          ['Corrija e reenvie','Em Meus relatórios, o RT abre a visita com Ajustes solicitados, lê o motivo, corrige a seção devolvida e envia novamente para revisão. A coordenação abre o mesmo relatório e confere a correção.'],
         ]}/>
       </HelpSection>
       {coordinates&&<>
@@ -100,7 +105,12 @@ export default async function Help(){
           ['Solicite suporte','Anote a tela, unidade, horário e mensagem de erro. Não compartilhe sua senha.'],
         ]}/>
         <p className="help-tip">Consulte <Link href="/privacidade">Privacidade</Link> e <Link href="/termos">Termos de Uso</Link>.</p>
-        {user.role==='SUPER_ADMIN'&&<p className="help-tip">A administração também mantém Empresas, Modelos, Projetos e os registros de inspeções anteriores.</p>}
+        {user.role==='SUPER_ADMIN'&&<><h3>Módulos da administração</h3><Steps items={[
+          ['Modelos','Defina o roteiro de perguntas de uma inspeção, com os tipos de resposta e as evidências necessárias. Cada inspeção guarda a versão do roteiro que recebeu.'],
+          ['Projetos','Agrupe e acompanhe inspeções por iniciativa, empresa ou unidade, com responsável, situação e período.'],
+          ['Inspeções','Consulte cada execução do roteiro, a unidade, o responsável, as respostas e as evidências.'],
+          ['Não conformidades','Consulte os desvios identificados nas inspeções, sua gravidade, a situação e o relatório de origem.'],
+        ]}/></>}
       </HelpSection>
     </div></div>
   </AppShell>;

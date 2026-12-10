@@ -26,7 +26,7 @@ COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /tmp/gaya-bcryptjs ./node_modules/bcryptjs
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
-COPY --from=builder /app/scripts/prepare-production.ts /app/scripts/gaya-units.json ./scripts/
+COPY --from=builder /app/scripts/prepare-production.ts /app/scripts/backup.ts /app/scripts/gaya-units.json ./scripts/
 COPY --from=builder /app/src/lib/db.ts ./src/lib/db.ts
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD node -e "fetch('http://127.0.0.1:80/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"

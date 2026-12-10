@@ -63,6 +63,8 @@ As tabelas são criadas de forma idempotente na primeira inicialização. O SQLi
 pnpm backup
 ```
 
+Na implantação dos ajustes de 08/12/2026, a inicialização grava `/app/backups/gaya-before-adjustments-20261208.tar.gz` antes da migração quando encontra uma base existente. O processo verifica a integridade da cópia SQLite e publica o arquivo no volume somente após concluir a compactação. Outras inicializações reutilizam o marcador da liberação (a presença do arquivo).
+
 O comando cria uma cópia consistente do SQLite com `VACUUM INTO`, inclui o armazenamento e gera `backups/gaya-DATA.tar.gz`. Para restaurar, pare o aplicativo, preserve uma cópia dos volumes atuais, extraia `gaya.sqlite` em `/app/data` e `storage/` em `/app/storage`, confira proprietário/permissões e reinicie. Nunca restaure sobre uma instância em escrita.
 
 ## Estrutura
@@ -91,6 +93,14 @@ As permissões são verificadas no servidor, inclusive para impedir que Inspetor
 - PDF mensal: síntese visual em quatro blocos, com parecer automático revisável pelo Coordenador. A revisão fica vinculada aos dados; alterações pedem nova conferência. A fórmula informada para reincidência é resoluções/planos e representa taxa de resolução. Bases e interpretações estão em `docs/escopo-gaya.md`; verificação executável: `node --experimental-strip-types scripts/test-executive-monthly.ts` com o servidor local ativo.
 
 Os redirecionamentos após formulários usam `APP_URL` e os cabeçalhos `X-Forwarded-Host`/`X-Forwarded-Proto`. Isso mantém a navegação no domínio público quando a aplicação roda atrás do proxy do CapRover, mesmo que o container escute em `0.0.0.0:80`.
+
+## Recuperação de senha por e-mail
+
+A TI deve configurar no ambiente da aplicação a URL HTTPS pública em `APP_URL`, o host e a porta SMTP em `SMTP_HOST` e `SMTP_PORT`, o endereço remetente em `SMTP_FROM` e a caixa autorizada em `SMTP_USER`. A conexão usa STARTTLS na porta 587 ou TLS desde o início na porta 465.
+
+Para o Microsoft 365, configure `SMTP_TENANT_ID`, `SMTP_CLIENT_ID` e `SMTP_CLIENT_SECRET`. O administrador do Exchange deve autorizar o aplicativo para SMTP.SendAsApp, registrar o principal de serviço no Exchange e liberar o envio pela caixa escolhida. Para um provedor com autenticação SMTP por senha, configure `SMTP_PASSWORD`. Mantenha os segredos somente no ambiente do servidor. [Instruções do Microsoft Exchange](https://learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth)
+
+O link em **Esqueci minha senha** tem validade de 30 minutos e uso único. Após a troca, as sessões anteriores são encerradas. Até configurar o serviço, a tela orienta o usuário a solicitar a redefinição ao administrador da empresa. Após a configuração, valide o recebimento com uma conta de teste autorizada.
 
 ## Limites e evolução
 

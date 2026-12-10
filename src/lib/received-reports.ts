@@ -2,12 +2,13 @@ import {db} from './db.ts';
 import catalog from './gaya-report-catalog.json' with {type:'json'};
 import {addDays,validDate} from './calendar.ts';
 import {inspectionTemplateItems,type InspectionTemplateItem} from './inspection-template.ts';
+import {positionSection,observationsSection,type VisitEntry} from './visit-entries.ts';
 
 export const visitTemplateId='tpl-gaya-visitas-v1';
 export const documentSection='Verificação Documental',storageSection='Área de Armazenamento',actionSection='Plano de Ação',pastSection='Verificação de Planos de Ação Passados';
-export const visitSections=[documentSection,storageSection,actionSection,pastSection];
+export const visitSections=[documentSection,storageSection,actionSection,pastSection,positionSection,observationsSection];
 export const documentLocations=['Impresso em Pasta Física','Segundo qualidade, disponível para impressão em formato digital'];
-export type ResponseDetails={location?:string;expiry?:string;nonconformities?:string;immediate?:string;corrective?:string;preventive?:string;responsible?:string;checks?:{id:string;answer:'Sim'|'Não';comment:string}[]};
+export type ResponseDetails={location?:string;expiry?:string;nonconformities?:string;immediate?:string;corrective?:string;preventive?:string;responsible?:string;checks?:{id:string;answer:'Sim'|'Não';comment:string}[];entries?:VisitEntry[]};
 export type AnswerRow={id:string;item_id:string;answer:string;comment:string;details_json:string|null;revision:number};
 export type FilledItem=InspectionTemplateItem&Omit<AnswerRow,'id'>&{response_id:string;details:ResponseDetails};
 export type PriorPlan={id:string;date:string;unit_id:string;department:string;details:ResponseDetails};
@@ -24,7 +25,7 @@ export function priorPlans(inspection:{id:string;unit_id:string;planned_start:st
 export function ensureVisitTemplate(){
   // ponytail: a versioned, shared checklist; each inspection keeps its own immutable snapshot.
   const departments=[...new Set([storageSection,...catalog.questions.map(question=>('area' in question&&question.area)||storageSection),catalog.questions[0].department])];
-  const expected=catalog.documents.length+catalog.questions.length+departments.length+1;
+  const expected=catalog.documents.length+catalog.questions.length+departments.length+3;
   if(Number(db.prepare('SELECT count(*) n FROM template_items WHERE template_id=?').get(visitTemplateId)?.n)===expected)return;
   db.exec('BEGIN IMMEDIATE');try{
     db.prepare("INSERT OR IGNORE INTO templates(id,name,category,description,version,status,is_global) VALUES(?,?,?, ?,2,'PUBLISHED',1)").run(visitTemplateId,'Relatório Técnico de Visita — Gaya','Visitas','Roteiro completo de documentação, departamentos e planos de ação conforme escopo Gaya.');
@@ -34,7 +35,18 @@ export function ensureVisitTemplate(){
     for(const question of catalog.questions){const condition='condition' in question?question.condition:undefined;insert.run(`gaya-v1-${question.code}`,visitTemplateId,('area' in question&&question.area)||storageSection,question.department,question.code,question.title,'YES_NO',question.expected_answer,++order,condition?JSON.stringify({item_id:`gaya-v1-${condition.code}`,answer:condition.answer}):null,null,null);db.prepare('UPDATE template_items SET guidance=? WHERE id=?').run([('guidance' in question&&question.guidance)||'','Bibliografia: —'].filter(Boolean).join('\n'),`gaya-v1-${question.code}`);}
     departments.forEach((department,index)=>insert.run(index===0?'gaya-v1-ACTION':`gaya-v1-ACTION-${index+1}`,visitTemplateId,actionSection,department,`PA-${String(index+1).padStart(2,'0')}`,`Plano de Ação — ${department}`,'ACTION_PLAN','Sim',++order,null,null,null));
     insert.run('gaya-v1-PAST',visitTemplateId,pastSection,null,'PA-ANT','Verificação de planos de ação anteriores','PLAN_REVIEW','Sim',++order,null,null,null);
-    db.prepare('UPDATE templates SET version=2 WHERE id=?').run(visitTemplateId);
+    for(const [code,title,type] of [['POS',positionSection,'POSITION'],['OBS',observationsSection,'OBSERVATION']]){
+      insert.run(`gaya-v1-${code}`,visitTemplateId,title,null,code,title,type,null,++order,null,null,null);
+    }
+    db.prepare('UPDATE templates SET version=3 WHERE id=?').run(visitTemplateId);
+    // In-progress, unsubmitted visits gain the optional sections without changing their frozen questions.
+    const drafts=db.prepare("SELECT id,template_snapshot FROM inspections WHERE template_id=? AND received_at IS NULL AND status IN ('SCHEDULED','IN_PROGRESS')").all(visitTemplateId) as {id:string;template_snapshot:string|null}[];
+    const extras=db.prepare("SELECT * FROM template_items WHERE template_id=? AND response_type IN ('POSITION','OBSERVATION') ORDER BY sort_order").all(visitTemplateId);
+    for(const draft of drafts){
+      const items=inspectionTemplateItems(draft.template_snapshot,visitTemplateId);
+      const missing=extras.filter(extra=>!items.some(item=>item.id===extra.id));
+      if(missing.length)db.prepare('UPDATE inspections SET template_snapshot=? WHERE id=?').run(JSON.stringify({templateId:visitTemplateId,version:3,items:[...items,...missing]}),draft.id);
+    }
     db.exec('COMMIT');
   }catch(error){db.exec('ROLLBACK');throw error;}
 }

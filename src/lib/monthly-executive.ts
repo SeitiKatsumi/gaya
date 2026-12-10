@@ -27,7 +27,7 @@ function executivePeriod(user:SessionUser,filters:ReportFilters){
     const answers=raw.responses.filter(response=>response.inspection_id===report.id),byItem=new Map(answers.map(answer=>[answer.item_id,answer]));
     const bucket=sets.get(unit.id)!;
     for(const item of applicableItems(inspectionTemplateItems(report.template_snapshot,report.template_id),answers)){
-      if(['ACTION_PLAN','PLAN_REVIEW'].includes(item.response_type))continue;
+      if(['ACTION_PLAN','PLAN_REVIEW','POSITION','OBSERVATION'].includes(item.response_type))continue;
       const key=JSON.stringify([report.template_id,item.id]),sector=item.section||item.area;
       bucket.applicable.add(key);if(item.response_type!=='DOCUMENT')bucket.sectors.add(sector);
       const answer=byItem.get(item.id)?.answer?.trim();if(!answer)continue;bucket.answered.add(key);

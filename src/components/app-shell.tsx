@@ -48,7 +48,7 @@ export function AppShell({user,children,active='reports'}:{user:SessionUser;chil
       <div className="side-user"><b>{user.name}</b><div className="muted">{roleLabel(user.role)}</div><form action="/api/auth/logout" method="post"><button className="btn btn-ghost" style={{width:'100%',marginTop:12}}><LogOut size={14}/>Sair</button></form></div>
     </aside>
     <main className="content">{children}</main>
-      <nav className="mobile-nav">
+      <nav className={user.role==='INSPECTOR'?'mobile-nav mobile-nav-rt':'mobile-nav'} aria-label="Navegação principal no celular">
       <Link className={active==='units'?'active':''} href="/unidades"><MapPin size={19}/>Unidades</Link>
       <Link className={active==='calendar'?'active':''} href="/calendario"><CalendarDays size={19}/>Calendário</Link>
       <Link className={active==='reports'?'active':''} href="/relatorios"><FileText size={19}/>Relatórios</Link>

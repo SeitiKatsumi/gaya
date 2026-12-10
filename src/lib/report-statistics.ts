@@ -56,7 +56,7 @@ export function aggregateCoverage(reports:(ReportRow&{items:InspectionTemplateIt
   for(const report of reports){
     const answers=responses.filter(row=>row.inspection_id===report.id),byItem=new Map(answers.map(row=>[row.item_id,row])),counts=emptyCounts();
     if(!byUnit.has(report.unit_id))byUnit.set(report.unit_id,{answered:new Set(),applicable:new Set()});const unit=byUnit.get(report.unit_id)!;
-    for(const item of applicableItems(report.items,answers).filter(item=>!['ACTION_PLAN','PLAN_REVIEW'].includes(item.response_type))){
+    for(const item of applicableItems(report.items,answers).filter(item=>!['ACTION_PLAN','PLAN_REVIEW','POSITION','OBSERVATION'].includes(item.response_type))){
       const type=item.response_type==='DOCUMENT'?'documents':'technical',section=item.section||item.area,key=JSON.stringify([report.template_id,item.area,section,type]);
       let group=coverage.get(key);if(!group){group={...emptyCounts(),template_id:report.template_id,template_name:report.template_name,area:item.area,section,type,uniqueAnswered:0,uniqueApplicable:0};coverage.set(key,group);unique.set(key,{answered:new Set(),applicable:new Set()});}
       const sets=unique.get(key)!,itemKey=JSON.stringify([report.unit_id,report.template_id,item.id]);sets.applicable.add(itemKey);unit.applicable.add(itemKey);allApplicable.add(itemKey);

@@ -28,7 +28,7 @@ function attachFile(input:HTMLInputElement|null,file:File){
   }
 }
 
-function MediaCapture({kind,label,onTranscript,formId}:{kind:MediaKind;label:string;onTranscript?:(text:string)=>void;formId?:string}){
+export function MediaCapture({kind,label,onTranscript,formId}:{kind:MediaKind;label:string;onTranscript?:(text:string)=>void;formId?:string}){
   const inputRef=useRef<HTMLInputElement>(null);
   const videoRef=useRef<HTMLVideoElement>(null);
   const rootRef=useRef<HTMLDivElement>(null);
@@ -196,44 +196,62 @@ function MediaCapture({kind,label,onTranscript,formId}:{kind:MediaKind;label:str
   </div>;
 }
 
-export function EvidenceInputs({compact=false,onTranscript,formId}:{compact?:boolean;onTranscript?:(text:string)=>void;formId?:string}={}){
-  const [photo,setPhoto]=useState('');
-  const [photoError,setPhotoError]=useState(''),[converting,setConverting]=useState(false);
-  const photoRef=useRef<HTMLInputElement>(null),preparedPhoto=useRef<File|null>(null),photoSelection=useRef(0);
+async function preparePhoto(file:File){
+  if(file.type==='image/jpeg'||file.type==='image/png')return file;
+  const objectUrl=URL.createObjectURL(file);
+  try{
+    const image=new Image();image.src=objectUrl;await image.decode();
+    const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+    const context=canvas.getContext('2d');if(!context)throw new Error('Canvas indisponível');
+    context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0);
+    const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Conversão indisponível')),'image/jpeg',.92));
+    return new File([blob],file.name.replace(/\.[^.]+$/,'')+'.jpg',{type:'image/jpeg',lastModified:file.lastModified});
+  }finally{URL.revokeObjectURL(objectUrl);}
+}
+
+export function PhotoPicker({name='photo',label='Foto',formId,multiple=true}:{name?:string;label?:string;formId?:string;multiple?:boolean}){
+  const carrier=useRef<HTMLInputElement>(null),selected=useRef<File[]>([]),busy=useRef(false);
+  const [files,setFiles]=useState<File[]>([]),[error,setError]=useState(''),[working,setWorking]=useState(false);
+  function update(next:File[]){
+    selected.current=next;setFiles(next);
+    if(carrier.current){
+      try{const transfer=new DataTransfer();for(const file of next)transfer.items.add(file);carrier.current.files=transfer.files;}catch{/* formdata handles browsers with read-only file lists. */}
+    }
+  }
   useEffect(()=>{
-    const form=photoRef.current?.form;if(!form)return;
-    const includePhoto=(event:FormDataEvent)=>{if(preparedPhoto.current){event.formData.delete('photo');event.formData.append('photo',preparedPhoto.current,preparedPhoto.current.name);}};
-    form.addEventListener('formdata',includePhoto);return()=>form.removeEventListener('formdata',includePhoto);
-  },[formId]);
-  useEffect(()=>{
-    const form=photoRef.current?.form;if(!form)return;
-    const finishConversion=(event:Event)=>{if(converting){event.preventDefault();setPhotoError('Aguarde a preparação da foto antes de salvar.');}};
-    form.addEventListener('submit',finishConversion);return()=>form.removeEventListener('submit',finishConversion);
-  },[converting,formId]);
-  const choosePhoto=async(event:ChangeEvent<HTMLInputElement>)=>{
-    const file=event.target.files?.[0],selection=++photoSelection.current;
-    preparedPhoto.current=null;setConverting(false);setPhotoError('');setPhoto(file?.name||'');
-    if(!file)return;
-    if(['image/jpeg','image/png'].includes(file.type)){preparedPhoto.current=file;return;}
-    setConverting(true);let objectUrl='';
+    const form=carrier.current?.form;if(!form)return;
+    const include=(event:FormDataEvent)=>{event.formData.delete(name);for(const file of selected.current)event.formData.append(name,file,file.name);};
+    const guard=(event:Event)=>{if(busy.current){event.preventDefault();setError('Aguarde a preparação das fotos antes de salvar.');}};
+    form.addEventListener('formdata',include);form.addEventListener('submit',guard);
+    return()=>{form.removeEventListener('formdata',include);form.removeEventListener('submit',guard);};
+  },[name,formId]);
+  async function choose(event:ChangeEvent<HTMLInputElement>){
+    const picked=Array.from(event.target.files||[]);event.target.value='';
+    if(!picked.length||busy.current)return;
+    if(multiple&&picked.length+selected.current.length>30){setError('Selecione até 30 fotos por salvamento.');return;}
+    busy.current=true;setWorking(true);setError('');
     try{
-      objectUrl=URL.createObjectURL(file);const picture=new Image();picture.src=objectUrl;
-      await picture.decode();const canvas=document.createElement('canvas');canvas.width=picture.naturalWidth;canvas.height=picture.naturalHeight;
-      const context=canvas.getContext('2d');if(!context)throw new Error('Canvas indisponível');
-      context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(picture,0,0);
-      const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Conversão indisponível')),'image/jpeg',.92));
-      if(selection!==photoSelection.current)return;
-      const jpeg=new File([blob],file.name.replace(/\.[^.]+$/,'')+'.jpg',{type:'image/jpeg',lastModified:file.lastModified});
-      preparedPhoto.current=jpeg;attachFile(photoRef.current,jpeg);setPhoto(jpeg.name);setPhotoError('');
-    }catch{if(selection===photoSelection.current){if(photoRef.current)photoRef.current.value='';preparedPhoto.current=null;setPhoto('');setPhotoError('Não foi possível preparar esta foto. Selecione uma imagem JPEG ou PNG.');}}
-    finally{if(objectUrl)URL.revokeObjectURL(objectUrl);if(selection===photoSelection.current)setConverting(false);}
-  };
-  return <div className="evidence-inputs">
-    <div className="evidence-picker photo-picker">
-      <label className={`btn ${photo?'btn-soft':'btn-ghost'}`}><Camera size={15}/>{converting?'Preparando foto…':photo||'Foto'}<input ref={photoRef} type="file" form={formId} name="photo" accept="image/*" capture="environment" onChange={event=>void choosePhoto(event)}/></label>
-      {photo&&<button className="clear-file" type="button" title="Remover foto" onClick={()=>{photoSelection.current++;if(photoRef.current)photoRef.current.value='';preparedPhoto.current=null;setPhoto('');setConverting(false);setPhotoError('')}}><Trash2 size={12}/></button>}
+      const ready:File[]=[];
+      for(const file of picked)ready.push(await preparePhoto(file));
+      update(multiple?[...selected.current,...ready]:ready.slice(0,1));
+    }catch{setError('Não foi possível adicionar a seleção. Escolha fotos em JPEG ou PNG e tente novamente.');}
+    finally{busy.current=false;setWorking(false);}
+  }
+  return <div className="photo-picker">
+    <input hidden type="file" name={name} form={formId} multiple={multiple} ref={carrier}/>
+    <div className="capture-buttons">
+      <label className="btn btn-ghost photo-action"><Camera size={15}/>{label}<input aria-label={label+' pela câmera'} type="file" accept="image/*" capture="environment" disabled={working} onChange={choose}/></label>
+      <label className="btn btn-ghost photo-action"><Upload size={15}/>Galeria<input aria-label={'Escolher da galeria · '+label} type="file" accept="image/*" multiple={multiple} disabled={working} onChange={choose}/></label>
     </div>
-    {photoError&&<p className="capture-error" role="alert">{photoError}</p>}
+    {working&&<small role="status">Preparando fotos…</small>}
+    {files.map((file,index)=><div className="capture-file" key={index}><span title={file.name}>{file.name}</span><small>{(file.size/1024/1024).toFixed(1)} MB</small><button type="button" aria-label={'Remover '+file.name} disabled={working} onClick={()=>update(files.filter((_,i)=>i!==index))}><Trash2 size={13}/></button></div>)}
+    {error&&<p className="capture-error" role="alert">{error}</p>}
+  </div>;
+}
+
+export function EvidenceInputs({compact=false,onTranscript,formId}:{compact?:boolean;onTranscript?:(text:string)=>void;formId?:string}={}){
+  return <div className="evidence-inputs">
+    <PhotoPicker formId={formId}/>
     <MediaCapture kind="audio" label="Áudio" onTranscript={onTranscript} formId={formId}/>
     {!compact&&<MediaCapture kind="video" label="Vídeo" formId={formId}/>}
   </div>;

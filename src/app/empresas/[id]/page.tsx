@@ -16,7 +16,7 @@ export default async function CompanyDetails({params,searchParams}:{params:Promi
   const {id}=await params;
   const company=db.prepare('SELECT * FROM companies WHERE id=?').get(id) as Company|undefined;
   if(!company)notFound();
-  const units=db.prepare('SELECT * FROM units WHERE company_id=? ORDER BY active DESC,name').all(id) as Unit[];
+  const units=db.prepare('SELECT * FROM units WHERE company_id=? AND deleted_at IS NULL ORDER BY active DESC,name').all(id) as Unit[];
   const query=await searchParams;
   return <AppShell user={user} active="companies">
     <header className="topbar"><div><div className="eyebrow">Empresa · Administração global</div><h1 className="title">{company.trade_name}</h1></div><Link href="/empresas" className="btn btn-ghost">Voltar</Link></header>

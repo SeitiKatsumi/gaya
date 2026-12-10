@@ -10,14 +10,17 @@ import {uid} from '@/lib/utils';
 import {inspectionTemplateItems} from '@/lib/inspection-template';
 import {applicableItems,documentLocations,isVisitReport,priorPlans,sectionOf,type AnswerRow,type ResponseDetails} from '@/lib/received-reports';
 import {validDate} from '@/lib/calendar';
+import {isVisitEntry,positionCategories,type VisitEntry} from '@/lib/visit-entries';
+import {parseDetails} from '@/lib/received-reports';
 
 const responseSchema=z.object({item_id:z.string().min(1),answer:z.enum(['Sim','Não','Não se aplica']),comment:z.string().max(2000)});
 const mediaConfig={
   photo:{kind:'PHOTO',prefix:'image/',folder:'photos',maxMb:Number(process.env.MAX_IMAGE_SIZE_MB||15)},
+  position_label:{kind:'PHOTO',prefix:'image/',folder:'photos',maxMb:Number(process.env.MAX_IMAGE_SIZE_MB||15)},
   audio:{kind:'AUDIO',prefix:'audio/',folder:'audio',maxMb:Number(process.env.MAX_AUDIO_SIZE_MB||50)},
   video:{kind:'VIDEO',prefix:'video/',folder:'videos',maxMb:Number(process.env.MAX_VIDEO_SIZE_MB||300)},
 } as const;
-type Prepared={id:string;kind:string;originalName:string;fullPath:string;mime:string;size:number;hash:string};
+type Prepared={id:string;field:string;kind:string;originalName:string;fullPath:string;mime:string;size:number;hash:string};
 
 export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
   const user=await currentUser();
@@ -55,8 +58,17 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
     const allowed=new Set(priorPlans(inspection).map(plan=>plan.id));
     if(!checks.success||new Set(checks.data.map(check=>check.id)).size!==checks.data.length||checks.data.some(check=>!allowed.has(check.id)))return NextResponse.json({error:'Selecione planos aprovados da mesma unidade.'},{status:400});
     details={checks:checks.data};parsed.data.answer=checks.data.every(check=>check.answer==='Sim')?'Sim':'Não';
-  }else if(isVisitReport(inspection)&&!['Sim','Não'].includes(parsed.data.answer))return NextResponse.json({error:'Escolha Sim ou Não.'},{status:400});
-  const selected=Object.entries(mediaConfig).flatMap(([field,config])=>{const file=form.get(field);return file instanceof File&&file.size>0?[{file,config}]:[]});
+  }else if(isVisitReport(inspection)&&!isVisitEntry(item.response_type)&&!['Sim','Não'].includes(parsed.data.answer))return NextResponse.json({error:'Escolha Sim ou Não.'},{status:400});
+  const selected=Object.entries(mediaConfig).flatMap(([field,config])=>form.getAll(field).flatMap(file=>file instanceof File&&file.size>0?[{field,file,config}]:[]));
+  const count=(field:string)=>selected.filter(file=>file.field===field).length;
+  if(count('audio')>1||count('video')>1||count('position_label')>(item.response_type==='POSITION'?1:0)||count('photo')>(item.response_type==='POSITION'?1:30))return NextResponse.json({error:'Quantidade de arquivos inválida.'},{status:400});
+  const entryId=String(form.get('entry_id')||''),editEntry=form.get('edit_entry')==='1',category=String(form.get('category')||'');
+  if(isVisitEntry(item.response_type)){
+    if(!z.uuid().safeParse(entryId).success||count('video')||item.response_type==='POSITION'&&!positionCategories.some(value=>value===category))return NextResponse.json({error:'Registro ou categoria inválida.'},{status:400});
+    if(!editEntry&&item.response_type==='POSITION'&&(!count('photo')||!count('position_label')))return NextResponse.json({error:'Inclua a foto do problema e a foto da etiqueta.'},{status:400});
+    if(!editEntry&&!parsed.data.comment.trim()&&!count('audio')&&(item.response_type==='POSITION'||!count('photo')))return NextResponse.json({error:'Registre uma observação para salvar.'},{status:400});
+    parsed.data.answer='Não se aplica';
+  }
   for(const {file,config} of selected){
     if(!file.type.startsWith(config.prefix))return NextResponse.redirect(appUrl(req,`${target}?erro=tipo`),303);
     if(file.size>config.maxMb*1024*1024)return NextResponse.redirect(appUrl(req,`${target}?erro=tamanho`),303);
@@ -64,23 +76,39 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
   const responseId=uid('rsp');
   const storageRoot=path.resolve(/*turbopackIgnore: true*/ process.env.STORAGE_PATH||path.join(/*turbopackIgnore: true*/ process.cwd(),'storage'));
   const prepared:Prepared[]=[];
+  let committed=false;
   try{
-    for(const {file,config} of selected){
+    for(const {field,file,config} of selected){
       const dir=path.join(storageRoot,config.folder);fs.mkdirSync(dir,{recursive:true});
       const originalExt=path.extname(file.name).toLowerCase().replace(/[^.a-z0-9]/g,'').slice(0,10);
       const fullPath=path.join(dir,`${uid('ev')}${originalExt||'.bin'}`);
       const buffer=Buffer.from(await file.arrayBuffer());
-      if(config.kind==='PHOTO'&&(!['image/png','image/jpeg'].includes(file.type)||!(buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||buffer[0]===255&&buffer[1]===216&&buffer[2]===255)))return NextResponse.redirect(appUrl(req,`${target}?erro=tipo`),303);
+      if(config.kind==='PHOTO'&&(!['image/png','image/jpeg'].includes(file.type)||!(buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||buffer[0]===255&&buffer[1]===216&&buffer[2]===255)))throw new Error('INVALID_MEDIA');
       fs.writeFileSync(fullPath,buffer,{flag:'wx'});
-      prepared.push({id:uid('evidence'),kind:config.kind,originalName:file.name.slice(0,255),fullPath,mime:file.type,size:file.size,hash:crypto.createHash('sha256').update(buffer).digest('hex')});
+      prepared.push({id:uid('evidence'),field,kind:config.kind,originalName:file.name.slice(0,255),fullPath,mime:file.type,size:file.size,hash:crypto.createHash('sha256').update(buffer).digest('hex')});
     }
     const compliance=parsed.data.answer==='Não se aplica'?'NOT_APPLICABLE':parsed.data.answer===item.expected_answer?'COMPLIANT':'NON_COMPLIANT';
-    const old=db.prepare('SELECT * FROM responses WHERE inspection_id=? AND item_id=? AND is_current=1').get(id,parsed.data.item_id) as any;
-    const revision=(old?.revision||0)+1;
     db.exec('BEGIN IMMEDIATE');
     try{
+      const old=db.prepare('SELECT * FROM responses WHERE inspection_id=? AND item_id=? AND is_current=1').get(id,parsed.data.item_id) as any;
+      const revision=(old?.revision||0)+1;
       const latest=db.prepare('SELECT status FROM inspections WHERE id=?').get(id) as {status:string};
+      if(user.role==='INSPECTOR')db.prepare('UPDATE inspections SET filling_started_at=CURRENT_TIMESTAMP WHERE id=? AND filling_started_at IS NULL').run(id);
       if(latest.status!==inspection.status||user.role==='INSPECTOR'&&db.prepare("SELECT section FROM report_section_reviews WHERE inspection_id=? AND section=? AND status='APPROVED'").get(id,section))throw new Error('REPORT_LOCKED');
+      if(isVisitEntry(item.response_type)){
+        const entries=parseDetails(old?.details_json).entries||[];
+        const previous=entries.find(entry=>entry.id===entryId);
+        if(editEntry?(!previous||Number(form.get('revision'))!==old?.revision):!!previous)throw new Error('REPORT_LOCKED');
+        const photos=prepared.filter(file=>file.field==='photo').map(file=>file.id);
+        const entry:VisitEntry={
+          id:entryId,category:item.response_type==='POSITION'?category:'',comment:parsed.data.comment.trim(),
+          photos:photos.length?(item.response_type==='POSITION'?photos:[...(previous?.photos||[]),...photos]):previous?.photos||[],
+          labelPhoto:prepared.find(file=>file.field==='position_label')?.id||previous?.labelPhoto,
+          audio:prepared.find(file=>file.field==='audio')?.id||previous?.audio
+        };
+        if(!entry.comment&&!entry.audio&&(item.response_type==='POSITION'||!entry.photos.length))throw new Error('ENTRY_EMPTY');
+        details={entries:previous?entries.map(value=>value.id===entryId?entry:value):[...entries,entry]};
+      }
       if(old)db.prepare('UPDATE responses SET is_current=0 WHERE id=?').run(old.id);
       db.prepare('INSERT INTO responses(id,inspection_id,item_id,user_id,answer,compliance,comment,details_json,revision) VALUES(?,?,?,?,?,?,?,?,?)').run(responseId,id,parsed.data.item_id,user.id,parsed.data.answer,compliance,parsed.data.comment,JSON.stringify(details),revision);
       for(const evidence of prepared)db.prepare('INSERT INTO evidences(id,inspection_id,item_id,response_id,user_id,kind,original_name,path,mime_type,size,hash) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(evidence.id,id,parsed.data.item_id,responseId,user.id,evidence.kind,evidence.originalName,evidence.fullPath,evidence.mime,evidence.size,evidence.hash);
@@ -94,9 +122,10 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
       const total=snapshotItems.length;
       const done=snapshotItems.filter(snapshotItem=>answered.has(snapshotItem.id)&&(!snapshotItem.photo_required||evidenceKeys.has(`${snapshotItem.id}:PHOTO`))&&(!snapshotItem.audio_required||evidenceKeys.has(`${snapshotItem.id}:AUDIO`))).length;
       db.prepare("UPDATE inspections SET progress=?,status=CASE WHEN status IN ('SCHEDULED','CHANGES_REQUESTED') THEN 'IN_PROGRESS' ELSE status END,updated_at=CURRENT_TIMESTAMP WHERE id=?").run(total?Math.round(done/total*100):0,id);
+      audit(user.id,inspection.company_id,'RESPONSE_SAVED','response',responseId,id,old,{answer:parsed.data.answer,compliance,details,revision,evidences:prepared.map(x=>x.kind)});
       db.exec('COMMIT');
+      committed=true;
     }catch(error){db.exec('ROLLBACK');throw error}
-    audit(user.id,inspection.company_id,'RESPONSE_SAVED','response',responseId,id,old,{answer:parsed.data.answer,compliance,details,revision,evidences:prepared.map(x=>x.kind)});
     if(form.get('report_wizard')==='1'&&user.role==='INSPECTOR'){
       const current=db.prepare('SELECT item_id,answer FROM responses WHERE inspection_id=? AND is_current=1').all(id) as AnswerRow[];
       const group=(value:typeof item)=>['DOCUMENT','ACTION_PLAN','PLAN_REVIEW'].includes(value.response_type)?sectionOf(value):value.section||value.area;
@@ -105,5 +134,5 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
       return NextResponse.redirect(appUrl(req,`${target}?salvo=${encodeURIComponent(item.id)}&area=${encodeURIComponent(area)}&item=${encodeURIComponent(next.id)}`),303);
     }
     return NextResponse.redirect(appUrl(req,`${target}?salvo=${parsed.data.item_id}${inspection.status==='IN_REVIEW'&&user.role!=='INSPECTOR'?`&editar=${encodeURIComponent(section)}`:''}#${parsed.data.item_id}`),303);
-  }catch(error){for(const evidence of prepared){try{fs.unlinkSync(evidence.fullPath)}catch{}}if(error instanceof Error&&error.message==='REPORT_LOCKED')return NextResponse.json({error:'O relatório foi atualizado por outra pessoa. Reabra a página antes de editar.'},{status:409});throw error}
+  }catch(error){if(!committed)for(const evidence of prepared){try{fs.unlinkSync(evidence.fullPath)}catch{}}if(error instanceof Error&&error.message==='INVALID_MEDIA')return NextResponse.redirect(appUrl(req,`${target}?erro=tipo`),303);if(error instanceof Error&&error.message==='ENTRY_EMPTY')return NextResponse.json({error:'Inclua um comentário ou áudio antes de salvar.'},{status:400});if(error instanceof Error&&error.message==='REPORT_LOCKED')return NextResponse.json({error:'O relatório foi atualizado por outra pessoa. Reabra a página antes de editar.'},{status:409});throw error}
 }

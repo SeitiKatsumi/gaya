@@ -11,7 +11,7 @@ export default async function NewUnit({searchParams}:{searchParams:Promise<{erro
   if(!user)redirect('/login');
   if(user.role==='INSPECTOR')redirect('/dashboard');
   const companies=(user.role==='SUPER_ADMIN'?db.prepare('SELECT id,trade_name FROM companies WHERE active=1 ORDER BY trade_name').all():[]) as Company[];
-  const responsible=db.prepare(`SELECT u.id,u.name,c.trade_name company_name FROM users u JOIN companies c ON c.id=u.company_id WHERE u.role='INSPECTOR' ${user.role==='SUPER_ADMIN'?'':'AND u.company_id=?'} ORDER BY u.name`).all(...(user.role==='SUPER_ADMIN'?[]:[user.company_id])) as {id:string;name:string;company_name:string}[];
+  const responsible=db.prepare(`SELECT u.id,u.name,c.trade_name company_name FROM users u JOIN companies c ON c.id=u.company_id WHERE u.role='INSPECTOR' AND u.deleted_at IS NULL ${user.role==='SUPER_ADMIN'?'':'AND u.company_id=?'} ORDER BY u.name`).all(...(user.role==='SUPER_ADMIN'?[]:[user.company_id])) as {id:string;name:string;company_name:string}[];
   const {erro}=await searchParams;
   return <AppShell user={user} active="units">
     <header className="topbar"><div><div className="eyebrow">Estrutura operacional</div><h1 className="title">Nova unidade</h1></div></header>

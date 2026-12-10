@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
 import {db} from '../src/lib/db.ts';
-import {addDays,validDate,weeklyDates,calendarDays,visitLanes,type Visit} from '../src/lib/calendar.ts';
+import {addDays,saoPauloToday,validDate,weeklyDates,calendarDays,visitLanes,type Visit} from '../src/lib/calendar.ts';
 
 assert.equal(validDate('2026-02-30'),false);assert.equal(validDate('2028-02-29'),true);
 assert.equal(addDays('2026-12-31',1),'2027-01-01');assert.equal(addDays('2028-02-28',1),'2028-02-29');
@@ -13,9 +13,9 @@ const lanes=visitLanes([{id:'a',start_time:'08:00',end_time:'12:00'},{id:'b',sta
 assert.deepEqual(lanes.map(({lane,lanes})=>[lane,lanes]),[[0,2],[1,2],[0,1]]);
 
 // ponytail: test the real local routes with temporary tenants and remove all test records.
-const base='http://localhost:3000',tag=`calendar-${Date.now()}`,company=`${tag}-company`,foreign=`${tag}-foreign`,coord=`${tag}-coord`,tech=`${tag}-tech`,secondTech=`${tag}-second`,unit=`${tag}-unit`,secondUnit=`${tag}-other-unit`,foreignUnit=`${tag}-foreign-unit`;
+const base=process.env.TEST_APP_URL||'http://localhost:3000',tag=`calendar-${Date.now()}`,company=`${tag}-company`,foreign=`${tag}-foreign`,coord=`${tag}-coord`,tech=`${tag}-tech`,secondTech=`${tag}-second`,unit=`${tag}-unit`,secondUnit=`${tag}-other-unit`,foreignUnit=`${tag}-foreign-unit`;
 const password='LocalTest123!';
-async function post(body:Record<string,unknown>,cookie=''){const res=await fetch(base+'/api/visits',{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify(body)});return {status:res.status,data:await res.json()};}
+async function post(body:Record<string,unknown>,cookie='',route='/api/visits'){const res=await fetch(base+route,{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify(body)});return {status:res.status,data:await res.json()};}
 async function login(id:string){const res=await fetch(base+'/api/auth/login',{method:'POST',body:new URLSearchParams({email:`${id}@test.local`,password}),redirect:'manual'});assert.equal(res.status,303);return res.headers.get('set-cookie')!.split(';')[0];}
 async function calendar(cookie:string,view='month'){const res=await fetch(base+`/calendario?date=2026-10-05&view=${view}`,{headers:{cookie}});assert.equal(res.status,200);return res.text();}
 try{
@@ -51,8 +51,30 @@ try{
   assert.equal((await post({intent:'cancel',id},coordinator)).status,200);
   assert.equal((db.prepare('SELECT status FROM visits WHERE id=?').get(id)!).status,'CANCELLED');assert.ok(!(await calendar(coordinator)).includes(id));
   assert.equal((await post({...input,intent:'update',id},coordinator)).status,409);
+  const holiday={intent:'create',company_id:company,holiday_date:'2026-10-08',description:'Feriado de validação'},route='/api/visits/holidays';
+  assert.equal((await post(holiday,responsible,route)).status,403);
+  assert.equal((await post({...holiday,company_id:foreign},coordinator,route)).status,403);
+  const marked=await post(holiday,coordinator,route);assert.equal(marked.status,200);
+  assert.equal((await post(holiday,coordinator,route)).status,409);
+  for(const view of ['month','week']){
+    const html=await calendar(responsible,view);assert.ok(html.includes('Feriado de validação · Sem visita programada'));assert.ok(html.includes('Imprimir calendário'));
+  }
+  assert.equal((await post({...holiday,intent:'update',id:marked.data.id,description:'Feriado alterado'},coordinator,route)).status,200);
+  assert.equal((await post({intent:'remove',id:marked.data.id},coordinator,route)).status,200);
+  assert.ok(!(await calendar(responsible)).includes('Feriado alterado'));
+  const today=saoPauloToday(),dates=[-7,1,8].map(offset=>addDays(today,offset));
+  const series=await post({...input,visit_date:dates[0],additional_dates:dates.slice(1)},coordinator);
+  assert.equal(series.status,200);const [past,first,last]=series.data.ids;
+  const seriesId=db.prepare('SELECT series_id FROM visits WHERE id=?').get(first)!.series_id;
+  db.prepare('UPDATE visits SET visit_date=?,series_id=? WHERE id=?').run(dates[2],seriesId,tag);
+  const cancelled=await post({intent:'cancel',id:past,cancel_scope:'following'},coordinator);
+  assert.equal(cancelled.status,200);assert.equal(cancelled.data.count,2);
+  for(const [visit,expected] of [[past,'SCHEDULED'],[first,'CANCELLED'],[last,'CANCELLED'],[tag,'SCHEDULED']]){
+    assert.equal(db.prepare('SELECT status FROM visits WHERE id=?').get(visit)!.status,expected);
+  }
   console.log('Calendário validado: datas, recorrência, horários, sobreposição, criação, edição, cancelamento e isolamento por unidade/empresa.');
 }finally{
+  db.prepare('DELETE FROM calendar_holidays WHERE company_id IN (?,?)').run(company,foreign);
   db.prepare('DELETE FROM audit_logs WHERE company_id IN (?,?)').run(company,foreign);
   db.prepare('DELETE FROM visits WHERE unit_id IN (?,?,?)').run(unit,secondUnit,foreignUnit);
   db.prepare('DELETE FROM units WHERE company_id IN (?,?)').run(company,foreign);

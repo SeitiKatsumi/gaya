@@ -12,8 +12,8 @@ export default async function Companies(){
   if(!user)redirect('/login');
   if(user.role!=='SUPER_ADMIN')redirect('/dashboard');
   const rows=db.prepare(`SELECT c.*,
-    (SELECT count(*) FROM units WHERE company_id=c.id) units,
-    (SELECT count(*) FROM users WHERE company_id=c.id) users,
+    (SELECT count(*) FROM units WHERE company_id=c.id AND deleted_at IS NULL) units,
+    (SELECT count(*) FROM users WHERE company_id=c.id AND deleted_at IS NULL) users,
     (SELECT count(*) FROM inspections WHERE company_id=c.id) inspections
     FROM companies c ORDER BY c.active DESC,c.trade_name`).all() as CompanyRow[];
   return <AppShell user={user} active="companies">

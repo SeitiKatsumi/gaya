@@ -11,10 +11,10 @@ export default async function UnitDetails({params,searchParams}:{params:Promise<
   const user=await currentUser();
   if(!user)redirect('/login');
   const {id}=await params;
-  const unit=db.prepare('SELECT u.*,c.trade_name company_name FROM units u JOIN companies c ON c.id=u.company_id WHERE u.id=?').get(id) as Unit|undefined;
+  const unit=db.prepare('SELECT u.*,c.trade_name company_name FROM units u JOIN companies c ON c.id=u.company_id WHERE u.id=? AND u.deleted_at IS NULL').get(id) as Unit|undefined;
   if(!unit||user.role!=='SUPER_ADMIN'&&unit.company_id!==user.company_id||user.role==='INSPECTOR'&&unit.responsible_id!==user.id)notFound();
   const readOnly=user.role==='INSPECTOR';
-  const responsible=db.prepare(`SELECT id,name FROM users WHERE company_id=? AND role='INSPECTOR' ${readOnly?'AND id=?':''} ORDER BY name`).all(unit.company_id,...(readOnly?[user.id]:[])) as {id:string;name:string}[];
+  const responsible=db.prepare(`SELECT id,name FROM users WHERE company_id=? AND role='INSPECTOR' AND deleted_at IS NULL ${readOnly?'AND id=?':''} ORDER BY name`).all(unit.company_id,...(readOnly?[user.id]:[])) as {id:string;name:string}[];
   const query=await searchParams;
   return <AppShell user={user} active="units">
     <header className="topbar"><div><div className="eyebrow">{unit.code} · {unit.company_name}</div><h1 className="title">{unit.name}</h1></div></header>
@@ -39,5 +39,9 @@ export default async function UnitDetails({params,searchParams}:{params:Promise<
       </div></fieldset>
       <div className="form-actions"><Link className="btn btn-ghost" href="/unidades">Voltar</Link>{!readOnly&&<button className="btn btn-primary">Salvar alterações</button>}</div>
     </form>{!readOnly&&unit.active===1&&<form className="danger-zone" action={`/api/units/${id}`} method="post"><input type="hidden" name="intent" value="deactivate"/><div><b>Desativar unidade</b><p>Ela deixará de aparecer em novos projetos e inspeções. O histórico será preservado.</p></div><ConfirmSubmit label="Desativar unidade" message={`Desativar a unidade ${unit.name}?`}/></form>}
+    {user.role==='SUPER_ADMIN'&&<form className="danger-zone" action={`/api/units/${id}`} method="post">
+      <input type="hidden" name="intent" value="delete"/><div><b>Excluir unidade</b><p>Remove a unidade do cadastro e preserva os relatórios anteriores.</p></div>
+      <ConfirmSubmit label="Excluir unidade" message={`Excluir a unidade ${unit.code}? Esta ação é permanente.`}/>
+    </form>}
   </AppShell>;
 }

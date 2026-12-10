@@ -2,21 +2,33 @@
 import Link from 'next/link';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {useRouter} from 'next/navigation';
-import {CalendarDays,ChevronLeft,ChevronRight,Clock3,Plus,X} from 'lucide-react';
-import {addDays,calendarDays,dayLabel,minutes,visitLanes,type Visit,type VisitUnit} from '@/lib/calendar';
+import {CalendarDays,ChevronLeft,ChevronRight,Clock3,Plus,Printer,X} from 'lucide-react';
+import {addDays,calendarDays,dayLabel,minutes,visitLanes,type Visit,type VisitUnit,type CalendarCompany,type Holiday} from '@/lib/calendar';
+import {HolidayDialog} from './visit-holiday-dialog';
 
-type Props={units:VisitUnit[];visits:Visit[];date:string;view:'month'|'week';today:string;canEdit:boolean;showCompany:boolean};
+type Props={units:VisitUnit[];visits:Visit[];companies:CalendarCompany[];holidays:Holiday[];date:string;view:'month'|'week';today:string;canEdit:boolean;showCompany:boolean};
 type Selection={visit?:Visit;copy?:Visit;date:string;time:string};
 const weekdays=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
 const months=Array.from({length:12},(_,i)=>dayLabel(`2026-${String(i+1).padStart(2,'0')}-01`,{month:'long'}));
 
-export function VisitCalendar({units,visits,date,view,today,canEdit,showCompany}:Props){
+export function VisitCalendar({units,visits,companies,holidays,date,view,today,canEdit,showCompany}:Props){
   const router=useRouter();
   const [unitFilter,setUnitFilter]=useState(''),[selection,setSelection]=useState<Selection|null>(null),[notice,setNotice]=useState('');
+  const [holidaySelection,setHolidaySelection]=useState<Holiday|'new'|null>(null),[holidayDate,setHolidayDate]=useState(date);
+  function openHoliday(day:string){setSelection(null);setHolidayDate(day);setHolidaySelection('new');}
   const weekScroll=useRef<HTMLDivElement>(null);
   useEffect(()=>{if(view==='week'&&weekScroll.current)weekScroll.current.scrollTop=7*48;},[view,date]);
   const days=calendarDays(date,view),visible=visits.filter(visit=>!unitFilter||visit.unit_id===unitFilter);
   const perDay=new Map(days.map(day=>[day,visible.filter(visit=>visit.visit_date===day)]));
+  const selectedUnit=units.find(unit=>unit.id===unitFilter);
+  const visibleHolidays=holidays.filter(h=>!selectedUnit||h.company_id===selectedUnit.company_id);
+  const holidaysOn=(day:string)=>visibleHolidays.filter(h=>h.holiday_date===day);
+  const period=view==='month'?dayLabel(date,{month:'long',year:'numeric'}):`${dayLabel(days[0])} – ${dayLabel(days[6])}`;
+  function holidayText(h:Holiday){
+    const scheduled=perDay.get(h.holiday_date)?.some(v=>units.some(u=>u.id===v.unit_id&&u.company_id===h.company_id));
+    return `Feriado · ${h.description}${showCompany?' · '+h.company_name:''}${scheduled?'':' · Sem visita programada'}`;
+  }
+  function holidayLabels(day:string){return holidaysOn(day).map(h=><button key={h.id} type="button" className="calendar-holiday" onClick={()=>setHolidaySelection(h)}>{holidayText(h)}</button>);}
   const link=(day:string,mode=view)=>`/calendario?date=${day}&view=${mode}`;
   const changeMonth=(delta:number)=>{const d=new Date(date.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+delta);return d.toISOString().slice(0,10);};
   const previous=view==='week'?addDays(date,-7):changeMonth(-1),next=view==='week'?addDays(date,7):changeMonth(1);
@@ -24,7 +36,7 @@ export function VisitCalendar({units,visits,date,view,today,canEdit,showCompany}
   const open=(day:string,time='08:00')=>{if(canEdit)setSelection({date:day,time});};
   function Event({visit}:{visit:Visit}){return <button type="button" className={`calendar-event ${eventColor(visit)}`} onClick={()=>setSelection({visit,date:visit.visit_date,time:visit.start_time})} aria-label={`Visita ${visit.unit_code}, ${dayLabel(visit.visit_date)}, ${visit.start_time} a ${visit.end_time}`}><span>{visit.start_time}–{visit.end_time}</span><b>{visit.unit_code}</b><small>{visit.responsible_name||'Sem responsável'}</small></button>;}
   return <>
-    <header className="topbar calendar-topbar"><div><div className="eyebrow">Programação das unidades</div><h1 className="title">Calendário de Visitas</h1><p className="muted">{canEdit?'Monte a programação e acompanhe as visitas de cada unidade.':'Consulta das visitas das suas unidades. Edição disponível apenas ao coordenador.'}</p></div>{canEdit&&<button className="btn btn-primary" disabled={!units.some(unit=>unit.active)} onClick={()=>open(date)}><Plus size={16}/>Criar visita</button>}</header>
+    <header className="topbar calendar-topbar"><div><div className="eyebrow">Programação das unidades</div><h1 className="title">Calendário de Visitas</h1><p className="muted">{canEdit?'Monte a programação e acompanhe as visitas de cada unidade.':'Consulta das visitas das suas unidades. Edição disponível apenas ao coordenador.'}</p></div><div className="header-actions"><button className="btn btn-ghost" onClick={()=>window.print()}><Printer size={16}/>Imprimir calendário</button>{canEdit&&<><button className="btn btn-soft" disabled={!companies.length} onClick={()=>openHoliday(date)}>Adicionar feriado</button><button className="btn btn-primary" disabled={!units.some(unit=>unit.active)} onClick={()=>open(date)}><Plus size={16}/>Criar visita</button></>}</div></header>
     {notice&&<div className="notice success-notice" role="status">{notice}</div>}
     <section className="card calendar-card">
       <div className="calendar-toolbar">
@@ -40,10 +52,10 @@ export function VisitCalendar({units,visits,date,view,today,canEdit,showCompany}
       {view==='month'?<div className="calendar-month-scroll" tabIndex={0} role="region" aria-label="Calendário mensal">
         <div className="calendar-month"><div className="calendar-weekdays">{weekdays.map(day=><span key={day}>{day}</span>)}</div><div className="calendar-month-grid">{days.map(day=><div key={day} className={`calendar-day ${day.slice(0,7)!==date.slice(0,7)?'outside-month':''}`}>
           <div className="calendar-day-head">{canEdit?<button className={`calendar-date ${day===today?'today':''}`} aria-label={`Criar visita em ${dayLabel(day)}`} onClick={()=>open(day)}>{Number(day.slice(8))}</button>:<span className={`calendar-date ${day===today?'today':''}`}>{Number(day.slice(8))}</span>}</div>
-          <div className="calendar-day-events">{perDay.get(day)!.map(visit=><Event key={visit.id} visit={visit}/>)}</div>
+          <div className="calendar-day-events">{holidayLabels(day)}{perDay.get(day)!.map(visit=><Event key={visit.id} visit={visit}/>)}</div>
         </div>)}</div></div>
       </div>:<div className="calendar-week-scroll" ref={weekScroll} tabIndex={0} role="region" aria-label="Calendário semanal por horário"><div className="calendar-week">
-        <div className="calendar-week-heading"><span className="calendar-week-zone">GMT−3</span>{days.map((day,i)=><div key={day}><span>{weekdays[i]}</span><b className={day===today?'today':''}>{Number(day.slice(8))}</b></div>)}</div>
+        <div className="calendar-week-heading"><span className="calendar-week-zone">GMT−3</span>{days.map((day,i)=><div key={day}><span>{weekdays[i]}</span><b className={day===today?'today':''}>{Number(day.slice(8))}</b>{holidayLabels(day)}</div>)}</div>
         <div className="calendar-week-body"><div className="calendar-hours">{Array.from({length:24},(_,hour)=><span key={hour}>{String(hour).padStart(2,'0')}:00</span>)}</div>{days.map(day=>{
           const daily=perDay.get(day)!;
           return <div className="calendar-week-day" key={day}>{Array.from({length:24},(_,hour)=>canEdit?<button type="button" className="calendar-hour-slot" key={hour} onClick={()=>open(day,`${String(hour).padStart(2,'0')}:00`)} aria-label={`Criar visita em ${dayLabel(day)} às ${hour} horas`}/>:<div className="calendar-hour-slot" key={hour}/>)}{visitLanes(daily).map(({visit,lane,lanes})=><div key={visit.id} className="calendar-timed-event" style={{top:minutes(visit.start_time)*.8,height:Math.max(24,(minutes(visit.end_time)-minutes(visit.start_time))*.8),left:`${lane/lanes*100}%`,width:`${100/lanes}%`}}><Event visit={visit}/></div>)}</div>;
@@ -51,15 +63,26 @@ export function VisitCalendar({units,visits,date,view,today,canEdit,showCompany}
       </div></div>}
       <div className="calendar-footer"><CalendarDays size={15}/>{visible.length} {visible.length===1?'visita':'visitas'} neste período{!units.length?' · Nenhuma unidade atribuída ao seu usuário.':''}{canEdit?' · Clique em um dia ou em uma visita para editar.':' · Clique em uma visita para consultar os detalhes.'}</div>
     </section>
-    {selection&&<VisitDialog key={selection.visit?.id||`${selection.date}-${selection.time}`} selection={selection} units={units} canEdit={canEdit} showCompany={showCompany} duplicate={()=>setSelection({copy:selection.visit,date:addDays(selection.date,7),time:selection.time})} close={()=>setSelection(null)} saved={message=>{setNotice(message);setSelection(null);router.refresh();}}/>}
+    <section className="calendar-print" aria-label="Programação para impressão">
+      <h1>Calendário de visitas</h1><p>{period} · {selectedUnit?.code||'Todas as unidades disponíveis'}</p>
+      <table><thead><tr>{weekdays.map(day=><th scope="col" key={day}>{day}</th>)}</tr></thead>
+        <tbody>{days.filter((_,index)=>index%7===0).map((start,week)=><tr key={start}>{days.slice(week*7,week*7+7).map(day=><td key={day}>
+          <strong>{dayLabel(day,{day:'2-digit',month:'2-digit'})}</strong>
+          {holidaysOn(day).map(h=><p key={h.id}>{holidayText(h)}</p>)}
+          {perDay.get(day)!.map(v=><p key={v.id}>{v.start_time}–{v.end_time}<br/>{v.unit_code}{showCompany?' · '+v.company_name:''}<br/>{v.responsible_name}</p>)}
+        </td>)}</tr>)}</tbody></table>
+    </section>
+    {holidaySelection&&<HolidayDialog holiday={holidaySelection==='new'?undefined:holidaySelection} date={holidayDate} companies={companies} canEdit={canEdit} showCompany={showCompany} onClose={()=>setHolidaySelection(null)} onSaved={message=>{setNotice(message);setHolidaySelection(null);router.refresh();}}/>}
+    {selection&&<VisitDialog key={selection.visit?.id||`${selection.date}-${selection.time}`} selection={selection} units={units} canEdit={canEdit} showCompany={showCompany} openHoliday={openHoliday} duplicate={()=>setSelection({copy:selection.visit,date:addDays(selection.date,7),time:selection.time})} close={()=>setSelection(null)} saved={message=>{setNotice(message);setSelection(null);router.refresh();}}/>}
   </>;
 }
 
-function VisitDialog({selection,units,canEdit,showCompany,duplicate,close,saved}:{selection:Selection;units:VisitUnit[];canEdit:boolean;showCompany:boolean;duplicate:()=>void;close:()=>void;saved:(message:string)=>void}){
+function VisitDialog({selection,units,canEdit,showCompany,openHoliday,duplicate,close,saved}:{selection:Selection;units:VisitUnit[];canEdit:boolean;showCompany:boolean;openHoliday:(day:string)=>void;duplicate:()=>void;close:()=>void;saved:(message:string)=>void}){
   const dialog=useRef<HTMLDialogElement>(null),form=useRef<HTMLFormElement>(null);
   const initial=selection.visit||selection.copy;
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[repeat,setRepeat]=useState(false),[cancel,setCancel]=useState(false),[chosenUnit,setChosenUnit]=useState(initial?.unit_id||units.find(unit=>unit.active)?.id||''),[additionalDates,setAdditionalDates]=useState<string[]>([]);
   useEffect(()=>{dialog.current?.showModal();},[]);
+  const [cancelScope,setCancelScope]=useState<'single'|'following'>('single');
   const visit=selection.visit;
   async function send(intent:'create'|'update'|'cancel'){
     if(busy)return;
@@ -67,9 +90,9 @@ function VisitDialog({selection,units,canEdit,showCompany,duplicate,close,saved}
     const formData=new FormData(form.current!),fields=Object.fromEntries(formData);
     setBusy(true);setError('');
     try{
-      const response=await fetch('/api/visits',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({intent,...(visit?{id:visit.id}:{}),...(intent==='cancel'?{}:{...fields,additional_dates:formData.getAll('additional_dates'),...(repeat?{}:{repeat_until:undefined})})})});
+      const response=await fetch('/api/visits',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({intent,...(visit?{id:visit.id}:{}),...(intent==='cancel'?{cancel_scope:cancelScope}:{...fields,additional_dates:formData.getAll('additional_dates'),...(repeat?{}:{repeat_until:undefined})})})});
       const result=await response.json();if(!response.ok){setError(result.error||'Não foi possível salvar.');return;}
-      saved(intent==='cancel'?'Visita cancelada.':intent==='update'?'Visita atualizada.':`${result.count} ${result.count===1?'visita criada':'visitas criadas'}.`);
+      saved(intent==='cancel'?(result.count===1?'1 visita cancelada.':result.count===0?'Não há repetições futuras para cancelar.':result.count+' visitas canceladas.'):intent==='update'?'Visita atualizada.':`${result.count} ${result.count===1?'visita criada':'visitas criadas'}.`);
     }catch{setError('Não foi possível conectar. Seus dados permanecem no formulário.');}finally{setBusy(false);}
   }
   function submit(event:FormEvent){event.preventDefault();void send(visit?'update':'create');}
@@ -79,7 +102,7 @@ function VisitDialog({selection,units,canEdit,showCompany,duplicate,close,saved}
     {error&&<div className="error" role="alert">{error}</div>}
     <form ref={form} onSubmit={submit}>
       <fieldset disabled={!canEdit||busy}><div className="grid form-grid">
-        <div className="field field-wide"><label htmlFor="visit-unit">UNIDADE</label><select id="visit-unit" name="unit_id" required value={chosenUnit} onChange={event=>setChosenUnit(event.target.value)}>{units.filter(unit=>unit.active||unit.id===visit?.unit_id).map(unit=><option key={unit.id} value={unit.id}>{unit.code}{showCompany?` · ${unit.company_name}`:''}{!unit.active?' (inativa)':''}</option>)}</select><small className="muted">Responsável técnico: {units.find(unit=>unit.id===chosenUnit)?.responsible_name||'Sem responsável vinculado'}</small></div>
+        <div className="field field-wide"><label htmlFor="visit-unit">UNIDADE</label><select id="visit-unit" name="unit_id" required value={chosenUnit} onChange={event=>{if(event.target.value==="__holiday__")openHoliday(String(new FormData(form.current!).get("visit_date")||selection.date));else setChosenUnit(event.target.value);}}>{!visit&&<option value="__holiday__">Feriado (sem unidade)</option>}{units.filter(unit=>unit.active||unit.id===visit?.unit_id).map(unit=><option key={unit.id} value={unit.id}>{unit.code}{showCompany?` · ${unit.company_name}`:''}{!unit.active?' (inativa)':''}</option>)}</select><small className="muted">Responsável técnico: {units.find(unit=>unit.id===chosenUnit)?.responsible_name||'Sem responsável vinculado'}</small></div>
         <div className="field field-wide"><label htmlFor="visit-date">DATA</label><input type="date" id="visit-date" name="visit_date" required defaultValue={selection.date}/></div>
         <div className="field"><label htmlFor="visit-start">INÍCIO</label><input type="time" id="visit-start" name="start_time" required defaultValue={initial?.start_time||start}/></div>
         <div className="field"><label htmlFor="visit-end">TÉRMINO</label><input type="time" id="visit-end" name="end_time" required defaultValue={initial?.end_time||end}/></div>
@@ -87,11 +110,11 @@ function VisitDialog({selection,units,canEdit,showCompany,duplicate,close,saved}
         {!visit&&<div className="field field-wide"><span>DATAS ADICIONAIS</span><small className="muted">Repita esta visita em outras datas, com a mesma unidade e horários.</small>{additionalDates.map((date,index)=><div className="header-actions" key={date}><input type="date" name="additional_dates" required aria-label={`Data adicional ${index+1}`}/><button type="button" className="btn btn-ghost" aria-label={`Remover data adicional ${index+1}`} onClick={()=>setAdditionalDates(dates=>dates.filter((_,i)=>i!==index))}>Remover</button></div>)}<button type="button" className="btn btn-soft" disabled={additionalDates.length>=52} onClick={()=>setAdditionalDates(dates=>[...dates,String(Number(dates.at(-1)??-1)+1)])}>Adicionar data</button></div>}
         <div className="field field-wide"><label htmlFor="visit-notes">OBSERVAÇÕES</label><textarea id="visit-notes" name="notes" rows={3} maxLength={2000} defaultValue={initial?.notes||''}/></div>
       </div></fieldset>
-      {visit?.series_id&&<p className="muted">Esta visita faz parte de uma programação com várias datas. Alterações ou cancelamento se aplicam apenas a esta ocorrência.</p>}
+      {visit?.series_id&&<p className="muted">Esta visita faz parte de uma programação com várias datas. Ao cancelar, você pode escolher apenas esta data ou as repetições seguintes.</p>}
       {!canEdit&&<p className="notice">Somente o coordenador pode alterar a programação.</p>}
       {visit&&<p><Link className="btn btn-soft" href={`/relatorios/novo?unidade=${visit.unit_id}&data=${visit.visit_date}`}>{canEdit?'Preparar relatório da visita':'Preencher relatório da visita'}</Link></p>}
       <div className="visit-dialog-actions"><button type="button" className="btn btn-ghost" onClick={close} disabled={busy}>Fechar</button>{canEdit&&visit&&<button type="button" className="btn btn-soft" disabled={busy} onClick={duplicate}>Duplicar visita</button>}{canEdit&&<button className="btn btn-primary" disabled={busy}>{busy?'Salvando…':visit?'Salvar alterações':'Criar visitas'}</button>}</div>
     </form>
-    {canEdit&&visit&&<div className="visit-cancel">{cancel?<><p>Cancelar esta visita? O histórico será preservado.</p><button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setCancel(false)}>Manter visita</button><button type="button" className="btn btn-danger" disabled={busy} onClick={()=>void send('cancel')}>Confirmar cancelamento</button></>:<button type="button" className="btn btn-danger" disabled={busy} onClick={()=>setCancel(true)}>Cancelar visita</button>}</div>}
+    {canEdit&&visit&&<div className="visit-cancel">{cancel?<><p>Confirmar cancelamento?</p>{visit.series_id&&<div className="field"><label htmlFor="visit-cancel-scope">Ocorrências</label><select id="visit-cancel-scope" value={cancelScope} onChange={event=>setCancelScope(event.target.value as typeof cancelScope)}><option value="single">Somente esta visita</option><option value="following">Esta e as repetições seguintes (a partir de hoje)</option></select></div>}<button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setCancel(false)}>Manter visita</button><button type="button" className="btn btn-danger" disabled={busy} onClick={()=>void send('cancel')}>Confirmar cancelamento</button></>:<button type="button" className="btn btn-danger" disabled={busy} onClick={()=>setCancel(true)}>Cancelar visita</button>}</div>}
   </dialog>;
 }

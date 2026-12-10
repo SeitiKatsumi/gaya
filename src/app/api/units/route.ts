@@ -24,7 +24,7 @@ export async function POST(req:Request){
   const companyId=actor.role==='SUPER_ADMIN'?parsed.data.company_id:actor.company_id;
   if(!companyId||!db.prepare('SELECT id FROM companies WHERE id=? AND active=1').get(companyId))return NextResponse.redirect(appUrl(req,'/unidades/nova?erro=empresa'),303);
   if(db.prepare('SELECT id FROM units WHERE company_id=? AND code=?').get(companyId,parsed.data.code))return NextResponse.redirect(appUrl(req,'/unidades/nova?erro=codigo'),303);
-  if(parsed.data.responsible_id&&!db.prepare("SELECT id FROM users WHERE id=? AND company_id=? AND role='INSPECTOR'").get(parsed.data.responsible_id,companyId))return NextResponse.json({error:'Responsável inválido.'},{status:400});
+  if(parsed.data.responsible_id&&!db.prepare("SELECT id FROM users WHERE id=? AND company_id=? AND role='INSPECTOR' AND deleted_at IS NULL").get(parsed.data.responsible_id,companyId))return NextResponse.json({error:'Responsável inválido.'},{status:400});
   const id=uid('unt');
   db.prepare('INSERT INTO units(id,company_id,name,code,address,city,state,responsible_id,maps_url,contact_name,contact_email,contact_phones,form_url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,companyId,parsed.data.name||parsed.data.code,parsed.data.code,parsed.data.address||null,parsed.data.city||null,parsed.data.state||null,parsed.data.responsible_id||null,parsed.data.maps_url||null,parsed.data.contact_name||null,parsed.data.contact_email||null,parsed.data.contact_phones||null,parsed.data.form_url||null);
   audit(actor.id,companyId,'UNIT_CREATED','unit',id,undefined,undefined,{name:parsed.data.name,code:parsed.data.code});

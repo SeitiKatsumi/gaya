@@ -11,7 +11,7 @@ export async function POST(req:Request){
   const actor=await currentUser(); if(!actor)return NextResponse.redirect(appUrl(req,'/login'),303); if(actor.role==='INSPECTOR')return NextResponse.json({error:'Sem permissão'},{status:403});
   const origin=req.headers.get('origin');if(origin&&origin!==publicOrigin(req))return NextResponse.json({error:'Origem inválida'},{status:403});
   const parsed=schema.safeParse(Object.fromEntries(await req.formData())); if(!parsed.success)return NextResponse.redirect(appUrl(req,'/usuarios/novo?erro=campos'),303);
-  if(actor.role==='SUPERVISOR'&&parsed.data.role==='SUPER_ADMIN')return NextResponse.json({error:'Sem permissão'},{status:403});
+  if(actor.role==='SUPERVISOR'&&parsed.data.role!=='INSPECTOR')return NextResponse.json({error:'Sem permissão'},{status:403});
   const companyId=actor.role==='SUPER_ADMIN'?(parsed.data.role==='SUPER_ADMIN'?null:parsed.data.company_id||null):actor.company_id;
   if(parsed.data.role!=='SUPER_ADMIN'&&!companyId)return NextResponse.redirect(appUrl(req,'/usuarios/novo?erro=campos'),303);
   if(companyId&&!db.prepare('SELECT id FROM companies WHERE id=? AND active=1').get(companyId))return NextResponse.json({error:'Empresa inválida'},{status:400});

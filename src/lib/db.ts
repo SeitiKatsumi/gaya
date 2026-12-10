@@ -12,6 +12,18 @@ if (process.env.NODE_ENV !== "production") globalDb.gayaDb = db;
 db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;");
 
 export function migrate() {
+  db.exec('BEGIN IMMEDIATE');
+  try{
+    applySchema();
+    db.exec('COMMIT');
+  }catch(error){db.exec('ROLLBACK');throw error;}
+}
+
+function applySchema() {
+  db.exec(`CREATE TABLE IF NOT EXISTS calendar_holidays (
+    id TEXT PRIMARY KEY, company_id TEXT NOT NULL REFERENCES companies(id),
+    holiday_date TEXT NOT NULL, description TEXT NOT NULL, UNIQUE(company_id, holiday_date)
+  )`);
   db.exec(`
   CREATE TABLE IF NOT EXISTS migrations (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, applied_at TEXT DEFAULT CURRENT_TIMESTAMP);
   CREATE TABLE IF NOT EXISTS companies (id TEXT PRIMARY KEY, legal_name TEXT NOT NULL, trade_name TEXT NOT NULL, document TEXT, colors TEXT, active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -34,14 +46,26 @@ export function migrate() {
   CREATE TABLE IF NOT EXISTS monthly_reviews (scope_key TEXT NOT NULL, month TEXT NOT NULL, company_id TEXT REFERENCES companies(id), text TEXT NOT NULL, source_hash TEXT NOT NULL, reviewed_by TEXT NOT NULL REFERENCES users(id), reviewed_at TEXT NOT NULL, PRIMARY KEY(scope_key,month));
   CREATE INDEX IF NOT EXISTS idx_inspections_company ON inspections(company_id, status); CREATE INDEX IF NOT EXISTS idx_projects_company ON projects(company_id, status); CREATE INDEX IF NOT EXISTS idx_responses_inspection ON responses(inspection_id, item_id, is_current); CREATE INDEX IF NOT EXISTS idx_audit_inspection ON audit_logs(inspection_id, created_at); CREATE INDEX IF NOT EXISTS idx_evidences_inspection ON evidences(inspection_id, item_id);
   `);
+  db.exec(`CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    user_id TEXT PRIMARY KEY REFERENCES users(id), token_hash TEXT NOT NULL UNIQUE,
+    requested_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, email TEXT NOT NULL,
+    session_version INTEGER NOT NULL
+  )`);
+  const userColumns=db.prepare('PRAGMA table_info(users)').all() as {name:string}[];
+  if(!userColumns.some(column=>column.name==='deleted_at'))db.exec('ALTER TABLE users ADD COLUMN deleted_at TEXT');
+  if(!userColumns.some(column=>column.name==='session_version'))db.exec('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
   const companyColumns=db.prepare('PRAGMA table_info(companies)').all() as {name:string}[];
   if(!companyColumns.some(column=>column.name==='report_recipients'))db.exec("ALTER TABLE companies ADD COLUMN report_recipients TEXT NOT NULL DEFAULT ''");
   const unitColumns=db.prepare('PRAGMA table_info(units)').all() as {name:string}[];
   if(!unitColumns.some(column=>column.name==='responsible_id'))db.exec('ALTER TABLE units ADD COLUMN responsible_id TEXT REFERENCES users(id)');
-  for(const field of ['maps_url','contact_name','contact_email','contact_phones','form_url']){
+  for(const field of ['maps_url','contact_name','contact_email','contact_phones','form_url','deleted_at']){
     if(!unitColumns.some(column=>column.name===field))db.exec(`ALTER TABLE units ADD COLUMN ${field} TEXT`);
   }
   const inspectionColumns = db.prepare("PRAGMA table_info(inspections)").all() as {name:string}[];
+  if(!inspectionColumns.some(column=>column.name==='filling_started_at')){
+    db.exec("ALTER TABLE inspections ADD COLUMN filling_started_at TEXT");
+    db.exec("UPDATE inspections SET filling_started_at=(SELECT MIN(r.created_at) FROM responses r WHERE r.inspection_id=inspections.id AND r.user_id=inspections.inspector_id)");
+  }
   for(const field of ['received_at','send_due_date'])if(!inspectionColumns.some(column=>column.name===field))db.exec(`ALTER TABLE inspections ADD COLUMN ${field} TEXT`);
   const responseColumns=db.prepare('PRAGMA table_info(responses)').all() as {name:string}[];
   if(!responseColumns.some(column=>column.name==='details_json'))db.exec('ALTER TABLE responses ADD COLUMN details_json TEXT');
@@ -56,6 +80,8 @@ export function migrate() {
   if (!templateItemColumns.some((column) => column.name === 'active')) {
     db.exec("ALTER TABLE template_items ADD COLUMN active INTEGER NOT NULL DEFAULT 1");
   }
+  const count = db.prepare("SELECT count(*) as n FROM users").get() as {n:number};
+  if (!count.n) seed();
   const legacyInspections=db.prepare("SELECT id,template_id,template_snapshot FROM inspections").all() as {id:string;template_id:string;template_snapshot:string|null}[];
   const freezeSnapshot=db.prepare('UPDATE inspections SET template_snapshot=? WHERE id=?');
   const snapshotItems=db.prepare('SELECT * FROM template_items WHERE template_id=? ORDER BY sort_order');
@@ -65,8 +91,6 @@ export function migrate() {
     if(!hasItems)freezeSnapshot.run(JSON.stringify({templateId:inspection.template_id,items:snapshotItems.all(inspection.template_id)}),inspection.id);
   }
   db.exec("CREATE INDEX IF NOT EXISTS idx_inspections_project ON inspections(project_id, status); PRAGMA optimize;");
-  const count = db.prepare("SELECT count(*) as n FROM users").get() as {n:number};
-  if (!count.n) seed();
   db.prepare("INSERT OR IGNORE INTO projects(id,company_id,unit_id,code,name,description,status,manager_id,created_by) SELECT 'prj1','c1','u1','PRJ-SP11','Operação SP11','Programa recorrente de inspeções do centro de distribuição','ACTIVE','usr-super','usr-super' WHERE EXISTS(SELECT 1 FROM companies WHERE id='c1')").run();
   db.prepare("UPDATE projects SET name='Operação SP11' WHERE id='prj1' AND name='OperaÃ§Ã£o SP11'").run();
   db.prepare("UPDATE projects SET description='Programa recorrente de inspeções do centro de distribuição' WHERE id='prj1' AND description='Programa recorrente de inspeÃ§Ãµes do centro de distribuiÃ§Ã£o'").run();
@@ -74,7 +98,7 @@ export function migrate() {
 }
 
 export function seed() {
-  db.exec('BEGIN IMMEDIATE'); try {
+  db.exec('SAVEPOINT seed_data'); try {
     db.prepare("INSERT OR IGNORE INTO companies(id,legal_name,trade_name,document) VALUES('c1','Gaya Operações Técnicas Ltda','Gaya Demo','12.345.678/0001-90')").run();
     db.prepare("INSERT OR IGNORE INTO units(id,company_id,name,code,address,city,state) VALUES('u1','c1','Centro de Distribuição São Paulo','SP11','Rod. Anhanguera, km 18','São Paulo','SP'),('u2','c1','Unidade Campinas','CP02','Av. das Flores, 350','Campinas','SP')").run();
     const hash=bcrypt.hashSync("Gaya@2026",10);
@@ -87,7 +111,7 @@ export function seed() {
     const ins=db.prepare("INSERT OR IGNORE INTO inspections(id,company_id,unit_id,template_id,control_code,title,objective,scope,status,priority,supervisor_id,inspector_id,planned_start,planned_end,progress,template_snapshot) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
     ins.run('ins1','c1','u1','tpl1','RQ-SP11.08/2026','Visita técnica mensal — SP11','Avaliar conformidade operacional','Recebimento, armazenagem e expedição','IN_PROGRESS','HIGH','usr-super','usr-inspector','2026-08-03','2026-08-04',62,'{"template":"tpl1","version":3}'); ins.run('ins2','c1','u2','tpl1','RQ-CP02.08/2026','Inspeção preventiva — Campinas','Verificação preventiva','Operação completa','SCHEDULED','NORMAL','usr-super','usr-inspector','2026-08-08','2026-08-08',0,'{"template":"tpl1","version":3}');
     db.prepare("INSERT OR IGNORE INTO nonconformities(id,inspection_id,item_id,title,severity,status,due_date,responsible,action_plan) VALUES('nc1','ins1','i3','Produto armazenado junto à parede','HIGH','OPEN','2026-08-10','Operações SP11','Reposicionar pallets e demarcar limite')").run();
-  db.exec('COMMIT'); } catch(error) { db.exec('ROLLBACK'); throw error; }
+  db.exec('RELEASE seed_data'); } catch(error) { db.exec('ROLLBACK TO seed_data; RELEASE seed_data'); throw error; }
 }
 
 migrate();
