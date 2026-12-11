@@ -63,7 +63,7 @@ As tabelas são criadas de forma idempotente na primeira inicialização. O SQLi
 pnpm backup
 ```
 
-Na implantação dos ajustes de 08/12/2026, a inicialização grava `/app/backups/gaya-before-adjustments-20261208.tar.gz` antes da migração quando encontra uma base existente. O processo verifica a integridade da cópia SQLite e publica o arquivo no volume somente após concluir a compactação. Outras inicializações reutilizam o marcador da liberação (a presença do arquivo).
+Na implantação do relatório semanal de 11/12/2026, a inicialização grava `/app/backups/gaya-before-weekly-report-20261211.tar.gz` antes da migração quando encontra uma base existente. O processo verifica a integridade da cópia SQLite e publica o arquivo no volume somente após concluir a compactação. Outras inicializações reutilizam o marcador da liberação (a presença do arquivo).
 
 O comando cria uma cópia consistente do SQLite com `VACUUM INTO`, inclui o armazenamento e gera `backups/gaya-DATA.tar.gz`. Para restaurar, pare o aplicativo, preserve uma cópia dos volumes atuais, extraia `gaya.sqlite` em `/app/data` e `storage/` em `/app/storage`, confira proprietário/permissões e reinicie. Nunca restaure sobre uma instância em escrita.
 

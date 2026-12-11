@@ -11,9 +11,9 @@ import {applicableItems,ensureVisitTemplate,documentSection,filledItems,isVisitR
 import {dayLabel} from '@/lib/calendar';
 import {statusLabel,visitStartLabel} from '@/lib/utils';
 
-type Inspection={id:string;company_id:string;unit_id:string;unit_code:string;company_name:string;inspector_id:string;author:string;status:string;template_id:string;template_snapshot:string|null;planned_start:string|null;filling_started_at:string|null;received_at:string|null;send_due_date:string|null;progress:number};
+type Inspection={id:string;host_names:string|null;company_id:string;unit_id:string;unit_code:string;company_name:string;inspector_id:string;author:string;status:string;template_id:string;template_snapshot:string|null;planned_start:string|null;filling_started_at:string|null;received_at:string|null;send_due_date:string|null;progress:number};
 type Review={section:string;status:string;note:string;reviewer:string|null;reviewed_at:string|null};
-export default async function Examine({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{editar?:string;salvo?:string;erro?:string;revisado?:string;area?:string;item?:string}>}){
+export default async function Examine({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{editar?:string;salvo?:string;anfitrioes?:string;erro?:string;revisado?:string;area?:string;item?:string}>}){
   const user=await currentUser();if(!user)redirect('/login');const {id}=await params,query=await searchParams;
   ensureVisitTemplate();
   const inspection=db.prepare('SELECT i.*,u.code unit_code,c.trade_name company_name,r.name author FROM inspections i JOIN units u ON u.id=i.unit_id JOIN companies c ON c.id=i.company_id LEFT JOIN users r ON r.id=i.inspector_id WHERE i.id=?').get(id) as Inspection|undefined;
@@ -32,6 +32,13 @@ export default async function Examine({params,searchParams}:{params:Promise<{id:
   const format=(day:string)=>dayLabel(day,{day:'2-digit',month:'2-digit',year:'numeric'});
   return <AppShell user={user} active="reports"><header className="topbar"><div><div className="eyebrow">{inspection.company_name} · {statusLabel(inspection.status)}</div><h1 className="title">Relatório de {inspection.unit_code}</h1><p className="muted">Visita: {inspection.planned_start?format(inspection.planned_start):'Não informada'} · Responsável técnico: {inspection.author||'Não informado'}</p></div><div className="header-actions"><Link className="btn btn-ghost" href="/relatorios">Voltar à listagem</Link>{submitted.length>0&&<Link className="btn btn-soft" href={`/api/reports/${id}`}>Baixar relatório PDF</Link>}{technician&&draft&&inspection.status!=='SCHEDULED'&&<ReportStatusButton id={id} status={inspection.status==='CHANGES_REQUESTED'?'IN_PROGRESS':'IN_REVIEW'} label={inspection.status==='CHANGES_REQUESTED'?'Retomar correção':'Enviar para revisão'} disabled={!submitted.length}/>}</div></header>
     {query.salvo&&<p className="notice success-notice" role="status">Item salvo. As versões anteriores foram preservadas.</p>}{query.revisado&&<p className="notice success-notice" role="status">Revisão registrada.</p>}{query.erro&&<p className="error" role="alert">{query.erro==='documento'?'Selecione a disponibilização do documento e confira o vencimento.':query.erro==='plano'?'Preencha as não conformidades e confira os campos do plano.':query.erro==='tamanho'?'O arquivo excede o limite permitido.':query.erro==='tipo'?'Formato de arquivo não permitido.':'Revise a resposta e tente novamente.'}</p>}
+    {isVisitReport(inspection)&&(technician&&draft||!technician&&inspection.status==='IN_REVIEW'
+      ?<form className="card form-card" action={`/api/received-reports/${id}/hosts`} method="post">
+        <div className="field"><label htmlFor="visit-hosts">Anfitrião(ões) da visita</label><input id="visit-hosts" name="host_names" maxLength={300} defaultValue={inspection.host_names||''} placeholder="Quem recebeu o responsável técnico nesta visita?"/></div>
+        <button className="btn btn-soft" type="submit">Salvar anfitriões</button>
+        {query.anfitrioes==='salvos'&&<p role="status" className="muted">Anfitriões atualizados.</p>}
+      </form>
+      :<p className="muted"><b>Anfitrião(ões)</b> · {inspection.host_names||'Não informado'}</p>)}
     {inspection.filling_started_at&&<p className="muted"><b>Início do preenchimento</b> · {visitStartLabel(inspection.filling_started_at)} (Brasília)</p>}
     {inspection.received_at&&<div className="card report-receipt"><span><b>Recebido em</b> {format(saoPauloDate(inspection.received_at))}</span><span><b>Data limite de envio</b> {inspection.send_due_date?format(inspection.send_due_date):'Não registrada'}</span><small>Prazo de dois dias úteis, de segunda a sexta-feira.</small></div>}
     {draft&&<p className="notice">{technician?'Salve os itens verificados nesta visita. Somente as partes preenchidas serão enviadas ao coordenador.':hasSubmission?'Aguardando a correção e o reenvio pelo RT.':'Este relatório ainda está com o RT. A revisão começa após o envio.'}</p>}

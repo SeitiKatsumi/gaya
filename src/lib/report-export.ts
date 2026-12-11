@@ -4,7 +4,7 @@ import {db} from './db.ts';
 import {createInspectionReport,createVisitReport,type ReportInspection} from './report.ts';
 import {inspectionTemplateItems} from './inspection-template.ts';
 import {filledItems,isVisitReport,priorPlans} from './received-reports.ts';
-export type ExportInspection=ReportInspection&{id:string;company_id:string;inspector_id:string|null;template_id:string;template_snapshot:string|null;unit_id:string;unit_code:string;received_at:string|null;send_due_date:string|null};
+export type ExportInspection=ReportInspection&{id:string;company_id:string;inspector_id:string|null;template_id:string;template_snapshot:string|null;unit_id:string;unit_code:string;host_names:string|null;received_at:string|null;send_due_date:string|null};
 export function reportInspection(id:string){return db.prepare(`SELECT i.*,un.name unit_name,un.code unit_code,un.address,c.trade_name company_name,t.name template_name,inspector.name inspector_name,supervisor.name supervisor_name FROM inspections i JOIN units un ON un.id=i.unit_id JOIN companies c ON c.id=i.company_id JOIN templates t ON t.id=i.template_id LEFT JOIN users inspector ON inspector.id=i.inspector_id LEFT JOIN users supervisor ON supervisor.id=i.supervisor_id WHERE i.id=?`).get(id) as ExportInspection|undefined;}
 export function reportStorage(){return path.resolve(/*turbopackIgnore: true*/ process.env.STORAGE_PATH||path.join(/*turbopackIgnore: true*/ process.cwd(),'storage'));}
 export async function buildReportPdf(inspection:ExportInspection){

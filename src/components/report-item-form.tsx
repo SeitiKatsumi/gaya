@@ -4,9 +4,9 @@ import {useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {VisitEntryForm} from './visit-entry-form';
 import {isVisitEntry} from '@/lib/visit-entries';
-import {EvidenceInputs} from './evidence-inputs';
+import {EvidenceInputs,PhotoPicker} from './evidence-inputs';
 import type {InspectionTemplateItem} from '@/lib/inspection-template';
-import type {AnswerRow,PriorPlan,ResponseDetails} from '@/lib/received-reports';
+import type {AnswerRow,PlanCheck,PriorPlan,ResponseDetails} from '@/lib/received-reports';
 
 type Evidence={id:string;item_id:string;kind:string;original_name:string};
 type Props={inspectionId:string;item:InspectionTemplateItem;response?:AnswerRow;details:ResponseDetails;editable:boolean;evidences:Evidence[];plans:PriorPlan[];layout?:'table'|'card';reportArea?:string;conditionalItems?:InspectionTemplateItem[]};
@@ -30,7 +30,33 @@ export function ReportItemForm({inspectionId,item,response,details,editable,evid
   if(item.response_type==='DOCUMENT')return <tr id={item.id}><td><form id={formId} action={action} method="post">{hidden}<input type="hidden" name="comment" value={response?.comment||''}/></form><b>{item.title}</b>{history}</td><td data-label="Presente e vigente?">{binary}</td><td data-label="Vigente em pasta?">{!editable?<span>{details.location||'—'}</span>:<select form={formId} name="location" aria-label={`Disponibilização: ${item.title}`} disabled={!editable||answer!=='Sim'} required={answer==='Sim'} defaultValue={details.location||''}><option value="">Selecione</option>{locations.map(value=><option key={value}>{value}</option>)}</select>}</td><td data-label="Vencimento">{!editable?<span>{details.expiry?details.expiry.split('-').reverse().join('/'):'—'}</span>:<input form={formId} name="expiry" type="date" aria-label={`Vencimento: ${item.title}`} disabled={!editable} defaultValue={details.expiry||''}/>}</td><td data-label="Periodicidade">{item.document_periodicity||'—'}</td><td data-label="Exemplares em pasta">{item.document_copies||'—'}</td><td>{save}</td></tr>;
   if(item.response_type==='ACTION_PLAN'&&!editable)return <article id={item.id} className="card report-plan"><h3>{item.title}</h3><dl className="report-plan-details">{planFields.map(([field,label])=><div key={field}><dt>{label}</dt><dd>{details[field]||'—'}</dd></div>)}</dl>{history}</article>;
   if(item.response_type==='ACTION_PLAN')return <article id={item.id} className="card report-plan"><h3>{item.title}</h3><form id={formId} action={action} method="post"><fieldset disabled={!editable}>{hidden}<input type="hidden" name="answer" value="Sim"/><input type="hidden" name="comment" value=""/>{planFields.map(([field,label])=><div className="field" key={field}><label htmlFor={`${item.id}-${field}`}>{label}</label><textarea id={`${item.id}-${field}`} name={field} maxLength={2000} rows={3} required={field==='nonconformities'} defaultValue={details[field]||''}/></div>)}</fieldset><div className="report-row-actions">{history}{save}</div></form></article>;
-  if(item.response_type==='PLAN_REVIEW')return <article id={item.id} className="card report-plan"><h3>{item.title}</h3><form id={formId} action={action} method="post">{hidden}<input type="hidden" name="answer" value="Sim"/><input type="hidden" name="comment" value=""/><input type="hidden" name="checks" value={JSON.stringify(checks)}/>{!plans.length&&<p className="muted">Nenhum plano aprovado de visita anterior nesta unidade.</p>}{plans.map(plan=>{const check=checks.find(check=>check.id===plan.id);return <div className="past-plan" key={plan.id}><label className="check-option"><input type="checkbox" disabled={!editable} checked={!!check} onChange={event=>setChecks(current=>event.target.checked?[...current,{id:plan.id,answer:'Não',comment:''}]:current.filter(check=>check.id!==plan.id))}/><b>{plan.department} · {plan.date.split('-').reverse().join('/')}</b></label><dl>{planFields.map(([field,label])=><div key={field}><dt>{label}</dt><dd>{plan.details[field]||'—'}</dd></div>)}</dl>{check&&<div className="grid form-grid"><div className="field"><label htmlFor={`check-${plan.id}`}>O plano foi concluído?</label><select id={`check-${plan.id}`} value={check.answer} disabled={!editable} onChange={event=>setChecks(current=>current.map(value=>value.id===plan.id?{...value,answer:event.target.value as 'Sim'|'Não'}:value))}><option>Sim</option><option>Não</option></select></div><div className="field"><label htmlFor={`check-notes-${plan.id}`}>Observações da verificação</label><textarea id={`check-notes-${plan.id}`} value={check.comment} maxLength={2000} disabled={!editable} onChange={event=>setChecks(current=>current.map(value=>value.id===plan.id?{...value,comment:event.target.value}:value))}/></div></div>}</div>;})}<div className="report-row-actions">{history}{editable&&plans.length>0&&<button className="btn btn-primary" disabled={!checks.length}>{layout==='card'?'Salvar e continuar':'Salvar verificações'}</button>}</div></form></article>;
+  if(item.response_type==='PLAN_REVIEW')return <article id={item.id} className="card report-plan">
+    <h3>{item.title}</h3>
+    <form id={formId} action={action} method="post" encType="multipart/form-data">
+      {hidden}<input type="hidden" name="answer" value="Sim"/><input type="hidden" name="comment" value=""/>
+      <input type="hidden" name="checks" value={JSON.stringify(checks)}/><input type="hidden" name="revision" value={response?.revision||0}/>
+      {!plans.length&&<p className="muted">Nenhum plano aprovado de visita anterior nesta unidade.</p>}
+      {plans.filter(plan=>editable||checks.some(check=>check.id===plan.id)).map(plan=>{
+        const check=checks.find(check=>check.id===plan.id);
+        const update=(change:Partial<Pick<PlanCheck,'answer'|'effectiveness'|'comment'>>)=>setChecks(current=>current.map(value=>value.id===plan.id?{...value,...change}:value));
+        return <div className="past-plan" key={plan.id}>
+          <label className="check-option"><input type="checkbox" disabled={!editable} checked={!!check} onChange={event=>setChecks(current=>event.target.checked?[...current,{id:plan.id,answer:'Não',comment:''}]:current.filter(check=>check.id!==plan.id))}/><b>{plan.department} · {plan.date.split('-').reverse().join('/')}</b></label>
+          <p className="muted">Relatório de origem · {plan.control_code}</p>
+          <dl>{planFields.map(([field,label])=><div key={field}><dt>{label}</dt><dd>{plan.details[field]||'—'}</dd></div>)}</dl>
+          {check&&<>
+            <div className="grid form-grid">
+              <div className="field"><label htmlFor={`check-${plan.id}`}>O plano foi concluído?</label><select id={`check-${plan.id}`} value={check.answer} disabled={!editable} onChange={event=>update({answer:event.target.value as PlanCheck['answer']})}><option>Sim</option><option>Não</option></select></div>
+              <div className="field"><label htmlFor={`efficacy-${plan.id}`}>Eficácia das correções</label><select id={`efficacy-${plan.id}`} value={check.effectiveness||''} disabled={!editable} onChange={event=>update({effectiveness:(event.target.value||undefined) as PlanCheck['effectiveness']})}><option value="">Não avaliada</option><option>Eficaz</option><option>Não eficaz</option></select></div>
+              <div className="field field-wide"><label htmlFor={`check-notes-${plan.id}`}>Observações da verificação</label><textarea id={`check-notes-${plan.id}`} value={check.comment} maxLength={2000} disabled={!editable} onChange={event=>update({comment:event.target.value})}/></div>
+            </div>
+            {editable&&<PhotoPicker name={`check-photo:${plan.id}`} label="Foto da verificação" formId={formId}/>}
+            <div className="report-evidences">{evidences.filter(evidence=>check.photos?.includes(evidence.id)).map(file=><Link key={file.id} title={file.original_name} href={`/api/evidences/${file.id}`} target="_blank">Visualizar foto · {file.original_name}</Link>)}</div>
+          </>}
+        </div>;
+      })}
+      <div className="report-row-actions">{history}{editable&&plans.length>0&&<button className="btn btn-primary" disabled={!checks.length}>{layout==='card'?'Salvar e continuar':'Salvar verificações'}</button>}</div>
+    </form>
+  </article>;
   return <tr id={item.id}><td data-label="Área/Departamento">{item.section||item.area}</td><td data-label="Verificação"><b>{item.title}</b>{item.guidance&&<p className="muted">{item.guidance}</p>}{history}</td><td data-label="Sim / Não">{binary}</td><td data-label="Fotos associadas"><form id={formId} action={action} method="post" encType="multipart/form-data"><fieldset disabled={!editable}>{hidden}{editable&&<EvidenceInputs compact formId={formId} onTranscript={text=>setComment(current=>[current,text].filter(Boolean).join('\n').slice(0,2000))}/>}</fieldset></form>{files}</td><td data-label="Transcrição / Observações">{!editable?<p className="report-transcript">{comment||'—'}</p>:<textarea aria-label={`Transcrição e observações: ${item.title}`} form={formId} name="comment" disabled={!editable} maxLength={2000} rows={4} value={comment} onChange={event=>setComment(event.target.value)}/>} {save}</td></tr>;
 }
 

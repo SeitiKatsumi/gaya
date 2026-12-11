@@ -66,7 +66,7 @@ function applySchema() {
     db.exec("ALTER TABLE inspections ADD COLUMN filling_started_at TEXT");
     db.exec("UPDATE inspections SET filling_started_at=(SELECT MIN(r.created_at) FROM responses r WHERE r.inspection_id=inspections.id AND r.user_id=inspections.inspector_id)");
   }
-  for(const field of ['received_at','send_due_date'])if(!inspectionColumns.some(column=>column.name===field))db.exec(`ALTER TABLE inspections ADD COLUMN ${field} TEXT`);
+  for(const field of ['received_at','send_due_date','host_names'])if(!inspectionColumns.some(column=>column.name===field))db.exec(`ALTER TABLE inspections ADD COLUMN ${field} TEXT`);
   const responseColumns=db.prepare('PRAGMA table_info(responses)').all() as {name:string}[];
   if(!responseColumns.some(column=>column.name==='details_json'))db.exec('ALTER TABLE responses ADD COLUMN details_json TEXT');
   const reportColumns=db.prepare('PRAGMA table_info(reports)').all() as {name:string}[];

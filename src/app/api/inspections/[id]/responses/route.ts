@@ -54,14 +54,20 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
     details=plan.data;parsed.data.answer='Sim';
   }else if(item.response_type==='PLAN_REVIEW'){
     let value:unknown;try{value=JSON.parse(String(form.get('checks')||'[]'));}catch{return NextResponse.json({error:'Verificações inválidas.'},{status:400});}
-    const checks=z.array(z.object({id:z.string().min(1),answer:z.enum(['Sim','Não']),comment:z.string().max(2000)})).min(1).max(100).safeParse(value);
+    const checks=z.array(z.object({id:z.string().min(1),answer:z.enum(['Sim','Não']),comment:z.string().max(2000),effectiveness:z.enum(['Eficaz','Não eficaz']).optional()})).min(1).max(100).safeParse(value);
     const allowed=new Set(priorPlans(inspection).map(plan=>plan.id));
     if(!checks.success||new Set(checks.data.map(check=>check.id)).size!==checks.data.length||checks.data.some(check=>!allowed.has(check.id)))return NextResponse.json({error:'Selecione planos aprovados da mesma unidade.'},{status:400});
     details={checks:checks.data};parsed.data.answer=checks.data.every(check=>check.answer==='Sim')?'Sim':'Não';
   }else if(isVisitReport(inspection)&&!isVisitEntry(item.response_type)&&!['Sim','Não'].includes(parsed.data.answer))return NextResponse.json({error:'Escolha Sim ou Não.'},{status:400});
   const selected=Object.entries(mediaConfig).flatMap(([field,config])=>form.getAll(field).flatMap(file=>file instanceof File&&file.size>0?[{field,file,config}]:[]));
+  if(item.response_type==='PLAN_REVIEW'&&selected.length)return NextResponse.json({error:'Vincule as fotos à verificação de um plano.'},{status:400});
+  for(const [field,file] of form.entries()){
+    if(!field.startsWith('check-photo:')||!(file instanceof File)||!file.size)continue;
+    if(!details.checks?.some(check=>field==='check-photo:'+check.id))return NextResponse.json({error:'Foto sem verificação correspondente.'},{status:400});
+    selected.push({field,file,config:mediaConfig.photo});
+  }
   const count=(field:string)=>selected.filter(file=>file.field===field).length;
-  if(count('audio')>1||count('video')>1||count('position_label')>(item.response_type==='POSITION'?1:0)||count('photo')>(item.response_type==='POSITION'?1:30))return NextResponse.json({error:'Quantidade de arquivos inválida.'},{status:400});
+  if(count('audio')>1||count('video')>1||count('position_label')>(item.response_type==='POSITION'?1:0)||selected.filter(file=>file.config.kind==='PHOTO'&&file.field!=='position_label').length>(item.response_type==='POSITION'?1:30))return NextResponse.json({error:'Quantidade de arquivos inválida.'},{status:400});
   const entryId=String(form.get('entry_id')||''),editEntry=form.get('edit_entry')==='1',category=String(form.get('category')||'');
   if(isVisitEntry(item.response_type)){
     if(!z.uuid().safeParse(entryId).success||count('video')||item.response_type==='POSITION'&&!positionCategories.some(value=>value===category))return NextResponse.json({error:'Registro ou categoria inválida.'},{status:400});
@@ -95,6 +101,15 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
       const latest=db.prepare('SELECT status FROM inspections WHERE id=?').get(id) as {status:string};
       if(user.role==='INSPECTOR')db.prepare('UPDATE inspections SET filling_started_at=CURRENT_TIMESTAMP WHERE id=? AND filling_started_at IS NULL').run(id);
       if(latest.status!==inspection.status||user.role==='INSPECTOR'&&db.prepare("SELECT section FROM report_section_reviews WHERE inspection_id=? AND section=? AND status='APPROVED'").get(id,section))throw new Error('REPORT_LOCKED');
+      if(details.checks){
+        if(form.has('revision')&&Number(form.get('revision'))!==(old?.revision||0))throw new Error('REPORT_LOCKED');
+        const previous=parseDetails(old?.details_json).checks||[];
+        for(const check of details.checks){
+          const added=prepared.filter(file=>file.field==='check-photo:'+check.id).map(file=>file.id);
+          const photos=[...(previous.find(entry=>entry.id===check.id)?.photos||[]),...added];
+          if(photos.length)check.photos=photos;
+        }
+      }
       if(isVisitEntry(item.response_type)){
         const entries=parseDetails(old?.details_json).entries||[];
         const previous=entries.find(entry=>entry.id===entryId);
