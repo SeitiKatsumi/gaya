@@ -67,7 +67,7 @@ function automaticConclusion(data:Pick<ExecutiveMonthly,'metrics'|'units'|'paret
   const parts=[`${reports}. O IGC ponderado é ${percentLabel(m.igc)}. Cobertura mensal dos itens aplicáveis: ${m.answered}/${m.applicable}. Setores com pendências: ${m.sectorsPending}/${m.sectorsTotal}. Documentos avaliados com pendências: ${m.documentsPending}/${m.documentsEvaluated}.`];
   if(best)parts.push(`A unidade ${best.code} apresenta o maior IGC (${percentLabel(best.metrics.igc)}).`);
   if(worst&&worst.metrics.documentsPending)parts.push(`Priorizar a documentação da unidade ${worst.code} (${percentLabel(worst.metrics.documentPercent)} pendente).`);
-  if(data.pareto.length)parts.push(`Priorizar os motivos mais frequentes do Pareto: ${data.pareto.slice(0,3).map(cause=>`${cause.label.length>100?cause.label.slice(0,97)+'…':cause.label} (${cause.count})`).join('; ')}.`);
+  if(data.pareto.length)parts.push(`Priorizar as causas mais frequentes: ${data.pareto.slice(0,3).map(cause=>`${cause.label.length>100?cause.label.slice(0,97)+'…':cause.label} (${cause.count})`).join('; ')}.`);
   if(m.plans){
     const plans=m.plans===1?'Foi aberto 1 plano de ação':`Foram abertos ${m.plans} planos de ação`;
     parts.push(`${plans} no mês. Resoluções confirmadas por verificação aprovada até o encerramento do período: ${m.resolutions}.`+(m.resolutions<m.plans?' Acompanhar as pendências e confirmar as correções em visita posterior.':''));
