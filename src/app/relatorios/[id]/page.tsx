@@ -4,7 +4,7 @@ import {currentUser} from '@/lib/auth';
 import {db} from '@/lib/db';
 import {AppShell} from '@/components/app-shell';
 import {ReportItemForm,ReportStatusButton} from '@/components/report-item-form';
-import {ConfirmSubmit} from '@/components/confirm-submit';
+import {DeleteVisitReportForm} from '@/components/delete-visit-report-form';
 import {ReportSectionNav} from '@/components/report-section-nav';
 import {ReportVisitWizard} from '@/components/report-visit-wizard';
 import {inspectionTemplateItems} from '@/lib/inspection-template';
@@ -60,10 +60,7 @@ export default async function Examine({params,searchParams}:{params:Promise<{id:
         {canReview&&<div className="report-review-actions"><form action={`/api/received-reports/${id}/review`} method="post"><input type="hidden" name="section" value={section}/><input type="hidden" name="decision" value="APPROVED"/><button className="btn btn-primary" disabled={review?.status==='APPROVED'||incomplete}>Aprovar planilha</button></form><details><summary className="btn btn-danger">Reprovar planilha</summary><form action={`/api/received-reports/${id}/review`} method="post"><input type="hidden" name="section" value={section}/><input type="hidden" name="decision" value="REJECTED"/><div className="field"><label htmlFor={`reject-${section}`}>Motivo e orientação ao RT</label><textarea id={`reject-${section}`} name="note" required maxLength={2000} rows={3}/></div><button className="btn btn-danger">Devolver ao RT</button></form></details></div>}
       </details>;
     })}
-    {user.role==='SUPER_ADMIN'&&isVisitReport(inspection)&&<form method="post" action={`/api/received-reports/${id}/delete`}>
-      <input type="hidden" name="confirmar" value={id}/>
-      <ConfirmSubmit label="Excluir relatório" message={`Excluir permanentemente o relatório de ${inspection.unit_code}, suas respostas, planos e arquivos?`}/>
-    </form>}
+    {user.role==='SUPER_ADMIN'&&isVisitReport(inspection)&&<DeleteVisitReportForm id={id} label="Excluir relatório" visit={inspection.unit_code}/>}
     {draft&&!isVisitReport(inspection)&&<Link className="btn btn-ghost" href={`/inspecoes/${id}`}>Abrir roteiro original</Link>}
   </AppShell>;
 }
