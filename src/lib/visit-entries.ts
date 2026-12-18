@@ -12,3 +12,7 @@ export type VisitEntry={
 };
 
 export function isVisitEntry(type:string){return type==='POSITION'||type==='OBSERVATION';}
+
+export function isStorageAisleQuestion(id:string){
+  return ['gaya-v1-ARM-13','gaya-v1-ARM-14','gaya-v1-ARM-15'].includes(id);
+}

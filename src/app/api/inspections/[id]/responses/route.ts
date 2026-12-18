@@ -10,7 +10,7 @@ import {uid} from '@/lib/utils';
 import {inspectionTemplateItems} from '@/lib/inspection-template';
 import {applicableItems,documentLocations,isVisitReport,priorPlans,sectionOf,type AnswerRow,type ResponseDetails} from '@/lib/received-reports';
 import {validDate} from '@/lib/calendar';
-import {isVisitEntry,positionCategories,type VisitEntry} from '@/lib/visit-entries';
+import {isStorageAisleQuestion,isVisitEntry,positionCategories,type VisitEntry} from '@/lib/visit-entries';
 import {parseDetails} from '@/lib/received-reports';
 
 const responseSchema=z.object({item_id:z.string().min(1),answer:z.enum(['Sim','Não','Não se aplica']),comment:z.string().max(2000)});
@@ -55,10 +55,13 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
   }else if(item.response_type==='PLAN_REVIEW'){
     let value:unknown;try{value=JSON.parse(String(form.get('checks')||'[]'));}catch{return NextResponse.json({error:'Verificações inválidas.'},{status:400});}
     const checks=z.array(z.object({id:z.string().min(1),answer:z.enum(['Sim','Não']),comment:z.string().max(2000),effectiveness:z.enum(['Eficaz','Não eficaz']).optional()})).min(1).max(100).safeParse(value);
-    const allowed=new Set(priorPlans(inspection).map(plan=>plan.id));
-    if(!checks.success||new Set(checks.data.map(check=>check.id)).size!==checks.data.length||checks.data.some(check=>!allowed.has(check.id)))return NextResponse.json({error:'Selecione planos aprovados da mesma unidade.'},{status:400});
+    if(!checks.success||new Set(checks.data.map(check=>check.id)).size!==checks.data.length)return NextResponse.json({error:'Selecione planos aprovados da mesma unidade.'},{status:400});
     details={checks:checks.data};parsed.data.answer=checks.data.every(check=>check.answer==='Sim')?'Sim':'Não';
   }else if(isVisitReport(inspection)&&!isVisitEntry(item.response_type)&&!['Sim','Não'].includes(parsed.data.answer))return NextResponse.json({error:'Escolha Sim ou Não.'},{status:400});
+  const floor=form.get('storage_floor');
+  if(floor!==null&&(!isStorageAisleQuestion(item.id)||typeof floor!=='string'||floor.trim().length>120)){
+    return NextResponse.json({error:'Piso ou andar inválido para esta verificação.'},{status:400});
+  }
   const selected=Object.entries(mediaConfig).flatMap(([field,config])=>form.getAll(field).flatMap(file=>file instanceof File&&file.size>0?[{field,file,config}]:[]));
   if(item.response_type==='PLAN_REVIEW'&&selected.length)return NextResponse.json({error:'Vincule as fotos à verificação de um plano.'},{status:400});
   for(const [field,file] of form.entries()){
@@ -98,15 +101,24 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
     try{
       const old=db.prepare('SELECT * FROM responses WHERE inspection_id=? AND item_id=? AND is_current=1').get(id,parsed.data.item_id) as any;
       const revision=(old?.revision||0)+1;
+      if(item.response_type==='DOCUMENT'&&form.has('revision')&&Number(form.get('revision'))!==revision-1)throw new Error('REPORT_LOCKED');
+      if(isStorageAisleQuestion(item.id)){
+        const storageFloor=typeof floor==='string'?floor.trim():parseDetails(old?.details_json).storageFloor;
+        if(storageFloor)details.storageFloor=storageFloor;
+      }
       const latest=db.prepare('SELECT status FROM inspections WHERE id=?').get(id) as {status:string};
       if(user.role==='INSPECTOR')db.prepare('UPDATE inspections SET filling_started_at=CURRENT_TIMESTAMP WHERE id=? AND filling_started_at IS NULL').run(id);
       if(latest.status!==inspection.status||user.role==='INSPECTOR'&&db.prepare("SELECT section FROM report_section_reviews WHERE inspection_id=? AND section=? AND status='APPROVED'").get(id,section))throw new Error('REPORT_LOCKED');
       if(details.checks){
         if(form.has('revision')&&Number(form.get('revision'))!==(old?.revision||0))throw new Error('REPORT_LOCKED');
         const previous=parseDetails(old?.details_json).checks||[];
+        const allowed=new Set(priorPlans(inspection).map(plan=>plan.id));
         for(const check of details.checks){
+          const saved=previous.find(entry=>entry.id===check.id);
+          if(saved?.source)check.source=saved.source;
+          else if(!allowed.has(check.id))throw new Error('INVALID_PLAN');
           const added=prepared.filter(file=>file.field==='check-photo:'+check.id).map(file=>file.id);
-          const photos=[...(previous.find(entry=>entry.id===check.id)?.photos||[]),...added];
+          const photos=[...(saved?.photos||[]),...added];
           if(photos.length)check.photos=photos;
         }
       }
@@ -149,5 +161,5 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
       return NextResponse.redirect(appUrl(req,`${target}?salvo=${encodeURIComponent(item.id)}&area=${encodeURIComponent(area)}&item=${encodeURIComponent(next.id)}`),303);
     }
     return NextResponse.redirect(appUrl(req,`${target}?salvo=${parsed.data.item_id}${inspection.status==='IN_REVIEW'&&user.role!=='INSPECTOR'?`&editar=${encodeURIComponent(section)}`:''}#${parsed.data.item_id}`),303);
-  }catch(error){if(!committed)for(const evidence of prepared){try{fs.unlinkSync(evidence.fullPath)}catch{}}if(error instanceof Error&&error.message==='INVALID_MEDIA')return NextResponse.redirect(appUrl(req,`${target}?erro=tipo`),303);if(error instanceof Error&&error.message==='ENTRY_EMPTY')return NextResponse.json({error:'Inclua um comentário ou áudio antes de salvar.'},{status:400});if(error instanceof Error&&error.message==='REPORT_LOCKED')return NextResponse.json({error:'O relatório foi atualizado por outra pessoa. Reabra a página antes de editar.'},{status:409});throw error}
+  }catch(error){if(!committed)for(const evidence of prepared){try{fs.unlinkSync(evidence.fullPath)}catch{}}if(error instanceof Error&&error.message==='INVALID_PLAN')return NextResponse.json({error:'Selecione planos aprovados da mesma unidade.'},{status:400});if(error instanceof Error&&error.message==='INVALID_MEDIA')return NextResponse.redirect(appUrl(req,`${target}?erro=tipo`),303);if(error instanceof Error&&error.message==='ENTRY_EMPTY')return NextResponse.json({error:'Inclua um comentário ou áudio antes de salvar.'},{status:400});if(error instanceof Error&&error.message==='REPORT_LOCKED')return NextResponse.json({error:'O relatório foi atualizado por outra pessoa. Reabra a página antes de editar.'},{status:409});throw error}
 }

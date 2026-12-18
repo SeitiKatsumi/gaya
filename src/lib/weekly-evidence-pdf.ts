@@ -1,7 +1,7 @@
 import type {FilledItem} from './received-reports.ts';
 import type {WeeklyLayout} from './weekly-pdf-layout.ts';
 import {safePdfText} from './pdf-text.ts';
-import {positionCategories} from './visit-entries.ts';
+import {isStorageAisleQuestion,positionCategories} from './visit-entries.ts';
 
 export type WeeklyPhoto={id?:string;item_id:string;name:string;data:Buffer};
 type Figure={label:string;photo?:WeeklyPhoto};
@@ -63,6 +63,7 @@ export function renderWeeklyEvidence(layout:WeeklyLayout,item:FilledItem,photos:
 
   layout.page('Verificações setoriais');
   layout.title(item.title,item.section||item.area);
+  if(isStorageAisleQuestion(item.id)&&item.details.storageFloor)layout.field('Piso ou andar',item.details.storageFloor);
   if(item.answer){
     layout.ensure(40);
     const answer=safePdfText(item.answer),y=doc.y;

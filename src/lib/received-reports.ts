@@ -8,13 +8,35 @@ export const visitTemplateId='tpl-gaya-visitas-v1';
 export const documentSection='Verificação Documental',storageSection='Área de Armazenamento',actionSection='Plano de Ação',pastSection='Verificação de Planos de Ação Passados';
 export const visitSections=[documentSection,storageSection,actionSection,pastSection,positionSection,observationsSection];
 export const documentLocations=['Impresso em Pasta Física','Segundo qualidade, disponível para impressão em formato digital'];
-export type PlanCheck={id:string;answer:'Sim'|'Não';comment:string;effectiveness?:'Eficaz'|'Não eficaz';photos?:string[]};
-export type ResponseDetails={location?:string;expiry?:string;nonconformities?:string;immediate?:string;corrective?:string;preventive?:string;responsible?:string;checks?:PlanCheck[];entries?:VisitEntry[]};
+export type PlanCheck={id:string;answer:'Sim'|'Não';comment:string;effectiveness?:'Eficaz'|'Não eficaz';photos?:string[];source?:PriorPlan};
+export type ResponseDetails={storageFloor?:string;location?:string;expiry?:string;nonconformities?:string;immediate?:string;corrective?:string;preventive?:string;responsible?:string;checks?:PlanCheck[];entries?:VisitEntry[]};
 export type AnswerRow={id:string;item_id:string;answer:string;comment:string;details_json:string|null;revision:number};
+export type PriorDocument={item_id:string;date:string;answer:string;location?:string;expiry?:string};
 export type FilledItem=InspectionTemplateItem&Omit<AnswerRow,'id'>&{response_id:string;details:ResponseDetails};
 export type PriorPlan={id:string;control_code:string;date:string;unit_id:string;department:string;details:ResponseDetails};
 
 export function parseDetails(value:string|null|undefined):ResponseDetails{try{return JSON.parse(value||'{}') as ResponseDetails;}catch{return {};}}
+export function priorDocuments(inspectionId:string):PriorDocument[]{
+  const rows=db.prepare(`
+    WITH ranked AS (
+      SELECT r.item_id, r.answer, r.details_json, previous.planned_start AS date,
+             ROW_NUMBER() OVER (PARTITION BY r.item_id ORDER BY previous.planned_start DESC, previous.created_at DESC, previous.rowid DESC) AS rank
+      FROM inspections current
+      JOIN inspections previous ON previous.unit_id=current.unit_id AND previous.company_id=current.company_id
+        AND previous.template_id=current.template_id AND previous.status='APPROVED'
+        AND previous.planned_start<current.planned_start
+      JOIN responses r ON r.inspection_id=previous.id AND r.is_current=1
+      JOIN template_items item ON item.id=r.item_id AND item.response_type='DOCUMENT'
+      WHERE current.id=? AND r.answer IN ('Sim','Não')
+        AND NOT EXISTS(SELECT 1 FROM responses saved WHERE saved.inspection_id=current.id AND saved.item_id=r.item_id AND saved.is_current=1)
+    )
+    SELECT item_id, answer, details_json, date FROM ranked WHERE rank=1
+  `).all(inspectionId) as {item_id:string;answer:string;details_json:string|null;date:string}[];
+  return rows.map(({item_id,answer,details_json,date})=>{
+    const {location,expiry}=parseDetails(details_json);
+    return {item_id,answer,location,expiry,date};
+  });
+}
 export function sectionOf(item:InspectionTemplateItem){return item.response_type==='DOCUMENT'?documentSection:item.response_type==='ACTION_PLAN'?actionSection:item.response_type==='PLAN_REVIEW'?pastSection:item.area;}
 export function isVisitReport(inspection:{template_id:string}){return inspection.template_id===visitTemplateId;}
 export function saoPauloDate(timestamp:string){const value=timestamp.includes('T')?timestamp:timestamp.replace(' ','T')+'Z';return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));}

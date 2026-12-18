@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {audit,db} from './db.ts';
-import {visitTemplateId} from './received-reports.ts';
+import {parseDetails,storageSection,visitTemplateId,type PriorPlan} from './received-reports.ts';
+import {inspectionTemplateItems} from './inspection-template.ts';
 import type {SessionUser} from './auth.ts';
 
 type Report={company_id:string;inspector_id:string|null;template_id:string;status:string;received_at:string|null};
@@ -23,13 +24,23 @@ export function deleteVisitReport(user:Actor,id:string){
       db.exec('ROLLBACK');
       return 'unavailable';
     }
-    // A subsequent visit can cite a response from this report as the source of a plan.
-    const dependent=db.prepare(`SELECT 1 FROM responses later, json_each(later.details_json,'$.checks') plan
-      JOIN responses origin ON origin.id=json_extract(plan.value,'$.id')
-      WHERE origin.inspection_id=? AND later.inspection_id<>? LIMIT 1`).get(id,id);
-    if(dependent){
-      db.exec('ROLLBACK');
-      return 'referenced';
+    // Keep the source as it was checked, including checks in older answer revisions.
+    const references=db.prepare(`SELECT later.id response_id,checkRow.key check_index,origin.id,origin.item_id,origin.details_json,
+      source.control_code,source.unit_id,source.planned_start date,source.template_snapshot,source.template_id
+      FROM responses origin JOIN inspections source ON source.id=origin.inspection_id
+      JOIN responses later ON later.inspection_id<>origin.inspection_id
+      JOIN inspections viewer ON viewer.id=later.inspection_id AND viewer.unit_id=source.unit_id AND viewer.company_id=source.company_id
+      JOIN json_each(later.details_json,'$.checks') checkRow ON json_extract(checkRow.value,'$.id')=origin.id
+      WHERE origin.inspection_id=?`).all(id) as {
+        response_id:string;check_index:number;id:string;item_id:string;details_json:string|null;
+        control_code:string;unit_id:string;date:string;template_snapshot:string|null;template_id:string;
+      }[];
+    const update=db.prepare('UPDATE responses SET details_json=json_set(details_json,?,json(?)) WHERE id=?');
+    for(const row of references){
+      const item=inspectionTemplateItems(row.template_snapshot,row.template_id).find(item=>item.id===row.item_id);
+      const source:PriorPlan={id:row.id,control_code:row.control_code,date:row.date,unit_id:row.unit_id,
+        department:item?.section||storageSection,details:parseDetails(row.details_json)};
+      update.run(`$.checks[${row.check_index}].source`,JSON.stringify(source),row.response_id);
     }
     files=db.prepare(`SELECT path FROM evidences WHERE inspection_id=? UNION SELECT path FROM reports WHERE inspection_id=?
       EXCEPT SELECT path FROM evidences WHERE inspection_id<>? EXCEPT SELECT path FROM reports WHERE inspection_id<>?`).all(id,id,id,id) as {path:string}[];

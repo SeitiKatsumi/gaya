@@ -12,7 +12,7 @@ const base=process.env.TEST_BASE_URL||'http://localhost:3000',tag=`reports-${Dat
 const reports:string[]=[];
 async function request(route:string,cookie='',body?:Record<string,string>|FormData){return fetch(base+route,{redirect:'manual',headers:cookie?{cookie}:{},...(body?{method:'POST',body:body instanceof FormData?body:new URLSearchParams(body)}:{})});}
 async function login(id:string){const response=await request('/api/auth/login','',{email:`${id}@test.local`,password});assert.equal(response.status,303);const cookie=response.headers.get('set-cookie')?.split(';')[0];assert.ok(cookie);return cookie;}
-async function create(cookie:string,date='2026-09-23'){const response=await request('/api/received-reports',cookie,{unit_id:unit,visit_date:date});assert.equal(response.status,303);const id=response.headers.get('location')!.split('/').at(-1)!;reports.push(id);return id;}
+async function create(cookie:string,date='2026-09-23',unitId=unit){const response=await request('/api/received-reports',cookie,{unit_id:unitId,visit_date:date});assert.equal(response.status,303);const id=response.headers.get('location')!.split('/').at(-1)!;reports.push(id);return id;}
 async function save(id:string,cookie:string,code:string,fields:Record<string,string>={}){return request(`/api/inspections/${id}/responses`,cookie,{item_id:`gaya-v1-${code}`,answer:'Sim',comment:'',report_view:'1',...fields});}
 async function review(id:string,cookie:string,section:string,decision='APPROVED',note=''){return request(`/api/received-reports/${id}/review`,cookie,{section,decision,note});}
 async function status(id:string,cookie:string,value='IN_REVIEW'){return request(`/api/inspections/${id}/status`,cookie,{status:value,report_view:'1'});}
@@ -26,6 +26,22 @@ try{
   db.prepare('INSERT INTO units(id,company_id,name,code,responsible_id) VALUES(?,?,?,?,?)').run(unit,company,'Unidade de teste',tag,techId);
   db.prepare('INSERT INTO units(id,company_id,name,code) VALUES(?,?,?,?)').run(foreignUnit,other,'Outra unidade',tag);
   const coord=await login(coordId),tech=await login(techId),unassigned=await login(otherTech);
+  const aisles=await create(tech,'2026-08-01');
+  assert.equal((await save(aisles,tech,'QUA-09',{storage_floor:'Térreo'})).status,400);
+  assert.equal((await save(aisles,tech,'ARM-13',{storage_floor:'x'.repeat(121)})).status,400);
+  assert.equal((await save(aisles,tech,'ARM-13',{storage_floor:'  Mezanino B  '})).status,303);
+  assert.equal((await save(aisles,tech,'ARM-13')).status,303);
+  const aisleAnswer=db.prepare("SELECT details_json FROM responses WHERE inspection_id=? AND item_id='gaya-v1-ARM-13' AND is_current=1").get(aisles);
+  assert.equal(JSON.parse(String(aisleAnswer?.details_json)).storageFloor,'Mezanino B');
+  const aisleWizard=await (await request(`/relatorios/${aisles}?item=gaya-v1-ARM-13`,tech)).text();
+  assert.match(aisleWizard,/<input[^>]*name="storage_floor"[^>]*value="Mezanino B"/);
+  const quarantineWizard=await (await request(`/relatorios/${aisles}?item=gaya-v1-QUA-09`,tech)).text();
+  assert.doesNotMatch(quarantineWizard,/<input[^>]*name="storage_floor"/);
+  const aisleTable=await (await request(`/relatorios/${aisles}`,coord)).text();
+  assert.match(aisleTable,/<input[^>]*name="storage_floor"[^>]*value="Mezanino B"/);
+  const aislePdf=await request(`/api/reports/${aisles}`,coord);
+  assert.equal(aislePdf.status,200);
+  fs.mkdirSync('tmp',{recursive:true});fs.writeFileSync('tmp/aisle-floor-test.pdf',Buffer.from(await aislePdf.arrayBuffer()));
   assert.equal((await request('/api/received-reports','',{unit_id:unit,visit_date:'2026-09-23'})).status,401);
   assert.equal((await request('/api/received-reports',unassigned,{unit_id:unit,visit_date:'2026-09-23'})).status,403);
   assert.equal((await request('/api/received-reports',coord,{unit_id:foreignUnit,visit_date:'2026-09-23'})).status,403);
@@ -148,6 +164,31 @@ try{
   const pdfResponse=await request(`/api/reports/${id}`,coord);assert.equal(pdfResponse.status,200);const pdf=Buffer.from(await pdfResponse.arrayBuffer());assert.equal(pdf.subarray(0,5).toString(),'%PDF-');assert.ok(pdf.includes(Buffer.from('/Subtype /Image')),'Foto não incorporada ao PDF');fs.writeFileSync('tmp/received-report-test.pdf',pdf);
   const second=await create(tech,'2026-09-30'),source=db.prepare("SELECT id FROM responses WHERE inspection_id=? AND item_id='gaya-v1-ACTION' AND is_current=1").get(id)!;
   const previousPlans=priorPlans({id:second,unit_id:unit,planned_start:'2026-09-30'});
+  const documentCard=async(reportId:string)=>{
+    const visit=await request(`/relatorios/${reportId}?item=gaya-v1-DOC-01`,tech);
+    assert.equal(visit.status,200);
+    const card=(await visit.text()).match(/<article id="gaya-v1-DOC-01"[\s\S]*?<\/article>/);
+    assert.ok(card);return card[0];
+  };
+  const previousDocument=await documentCard(second);
+  assert.ok(previousDocument.includes('Confira a pasta')&&previousDocument.includes('23/09/2026'));
+  assert.match(previousDocument,/<input[^>]*checked=""[^>]*value="Sim"/);
+  assert.match(previousDocument,/<option selected="">Segundo qualidade/);
+  assert.match(previousDocument,/<input[^>]*name="expiry"[^>]*value="2028-12-23"/);
+  assert.equal(db.prepare('SELECT count(*) n FROM responses WHERE inspection_id=?').get(second)!.n,0);
+  const parallelUnit=`${tag}-second-unit`;
+  db.prepare('INSERT INTO units(id,company_id,name,code,responsible_id) VALUES(?,?,?,?,?)').run(parallelUnit,company,'Outra unidade do mesmo RT',parallelUnit,techId);
+  const foreign=await create(tech,'2026-09-30',parallelUnit);
+  assert.ok(!(await documentCard(foreign)).includes('Confira a pasta'));
+  const backdated=await create(tech,'2026-09-21');
+  assert.ok(!(await documentCard(backdated)).includes('Confira a pasta'));
+  assert.equal((await save(second,tech,'DOC-01',{answer:'Não',revision:'0'})).status,303);
+  assert.equal((await save(second,tech,'DOC-01',{location:documentLocations[0],revision:'0'})).status,409,'Uma aba antiga não pode sobrescrever a confirmação do RT.');
+  const confirmed=await documentCard(second);
+  assert.ok(!confirmed.includes('Confira a pasta')&&!confirmed.includes('2028-12-23'));
+  assert.match(confirmed,/<input[^>]*checked=""[^>]*value="Não"/);
+  const thirdDraft=await create(tech,'2026-10-01');
+  assert.ok((await documentCard(thirdDraft)).includes('23/09/2026'),'Um rascunho mais recente não substitui o documento aprovado.');
   assert.equal(previousPlans.length,2);
   assert.equal(previousPlans[0].control_code,db.prepare('SELECT control_code FROM inspections WHERE id=?').get(id)!.control_code);
   assert.equal((await save(second,tech,'PAST',{checks:JSON.stringify([{id:'invalid',answer:'Sim',comment:''}])})).status,400);
@@ -171,6 +212,9 @@ try{
   assert.equal((await save(second,tech,'PAST',{checks:JSON.stringify(checked),revision:'2'})).status,303);
   assert.deepEqual(readChecks(),withPhotos);
   assert.equal((await status(second,tech)).status,303);assert.equal((await review(second,coord,pastSection)).status,303);
+  assert.equal((await review(second,coord,documentSection)).status,303);
+  const updatedSuggestion=await documentCard(thirdDraft);
+  assert.ok(updatedSuggestion.includes('30/09/2026'));assert.match(updatedSuggestion,/<input[^>]*checked=""[^>]*value="Não"/);
   const snapshot=JSON.parse(String(db.prepare('SELECT template_snapshot FROM inspections WHERE id=?').get(id)!.template_snapshot));assert.equal(snapshot.items.find((item:{code:string})=>item.code==='DOC-01').document_copies,'1');
   assert.equal(db.prepare("SELECT count(*) n FROM responses WHERE inspection_id=? AND item_id='gaya-v1-DOC-01'").get(id)!.n,2);
   const complete=await create(tech,'2026-10-02'),hygiene='Higienização e Controle de Pragas';

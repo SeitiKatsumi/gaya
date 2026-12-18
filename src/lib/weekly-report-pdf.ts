@@ -64,7 +64,7 @@ export async function createVisitReport(visit:Visit,items:FilledItem[],plans:Pri
   }
   for(const item of items.filter(item=>item.response_type==='PLAN_REVIEW')){
     for(const check of item.details.checks||[]){
-      const plan=plans.find(plan=>plan.id===check.id);
+      const plan=check.source||plans.find(plan=>plan.id===check.id);
       layout.page('Verificação de planos anteriores');
       layout.title((plan?.department||'Plano anterior').toLocaleUpperCase('pt-BR'),'Verificação de plano de ação');
       layout.field('Relatório de origem',plan?`${plan.control_code}  ·  ${dateLabel(plan.date)}`:'Não identificado');

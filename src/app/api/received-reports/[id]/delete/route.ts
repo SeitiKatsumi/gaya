@@ -11,5 +11,5 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
   if((await req.formData()).get('confirmar')!==id)return NextResponse.json({error:'Confirme a exclusão do relatório.'},{status:400});
   const result=deleteVisitReport(user,id);
   if(result==='unavailable')return NextResponse.json({error:'Relatório indisponível para exclusão.'},{status:404});
-  return NextResponse.redirect(appUrl(req,result==='referenced'?'/relatorios?exclusao=referenciado':'/relatorios?exclusao=ok'),303);
+  return NextResponse.redirect(appUrl(req,'/relatorios?exclusao=ok'),303);
 }
