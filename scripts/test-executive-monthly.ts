@@ -76,6 +76,7 @@ try{
 
   const data=monthlyExecutive(coordinator,filters),firstUnit=data.units.find(row=>row.id===unit)!,otherUnit=data.units.find(row=>row.id===secondUnit)!;
   assert.equal(data.reportCount,4);assert.equal(data.pendingReportCount,4);
+  assert.match(monthlyExecutive(coordinator,{...filters,unit:secondUnit}).automaticConclusion,/Foi consolidado 1 relatório aprovado\./);
   near(firstUnit.metrics.igc,10/29*100,'weighted binary IGC including documents and expected Não');
   assert.equal(firstUnit.metrics.weightedEvaluated,29);assert.equal(firstUnit.metrics.weightedCompliant,10);
   assert.equal(firstUnit.metrics.answered,17);assert.equal(firstUnit.metrics.applicable,19);
@@ -123,7 +124,8 @@ try{
   const maximumText='a\n'.repeat(899)+'ab';assert.equal(maximumText.length,1800);
   assert.equal((await review(coordinatorCookie,{text:maximumText.replace(/\n/g,'\r\n')})).status,303,'Native form line endings must not exceed the visible character limit.');
   assert.equal(monthlyExecutive(coordinator,filters).review!.text,maximumText);
-  const reviewedText=monthlyExecutive(coordinator,filters).automaticConclusion;
+  const coordinatorNote='A equipe da unidade deverá acompanhar os prazos acordados com os responsáveis, registrar as evidências de correção e confirmar os resultados na visita seguinte.';
+  const reviewedText=monthlyExecutive(coordinator,filters).automaticConclusion+'\n\n'+coordinatorNote;
   assert.ok(reviewedText.length>1000&&reviewedText.length<=1800,'Exercise pagination with a full realistic coordinator opinion.');
   const saved=await review(coordinatorCookie,{text:reviewedText});assert.equal(saved.status,303);assert.ok(saved.headers.get('location')!.includes('ok=1'));
   const savedData=monthlyExecutive(coordinator,filters);assert.equal(savedData.review!.text,reviewedText);assert.equal(savedData.review!.current,true);

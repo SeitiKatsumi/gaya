@@ -86,7 +86,7 @@ try{
   assert.equal(entryPdf.status,200);
   const entryBytes=Buffer.from(await entryPdf.arrayBuffer());
   assert.ok(entryBytes.includes(Buffer.from('/Subtype /Image')));
-  assert.equal((entryBytes.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length, 4, 'Capa, duas posições e uma observação devem ocupar quatro páginas distintas.');
+  assert.equal((entryBytes.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length, 3, 'Capa e duas verificações de posição devem ocupar três páginas. A observação geral é interna.');
   fs.mkdirSync('tmp',{recursive:true});
   fs.writeFileSync('tmp/position-observation-test.pdf',entryBytes);
   const created=await Promise.all([create(tech),create(tech),create(tech)]);

@@ -55,6 +55,12 @@ A aplicação fica disponível em `http://localhost` (porta 80). O health check 
 5. Habilite HTTPS e direcione o domínio para o app. A porta interna é 80.
 6. Não habilite múltiplas réplicas enquanto SQLite for usado.
 
+### Domínio próprio da Gaya
+
+O TI da Gaya escolhe um subdomínio livre para o aplicativo e informa o endereço completo à Elevenmind. Na zona DNS desse domínio, cria um registro `CNAME` com o nome do subdomínio escolhido e destino `gaya.dna11.com.br`. Se esse nome já estiver em uso, combinem outro antes de alterar o DNS.
+
+A Elevenmind associa o endereço ao aplicativo existente no CapRover e habilita HTTPS. Após confirmar o certificado e o acesso a `/api/health` pelo novo endereço, atualiza `APP_URL` para a nova URL HTTPS e valida o login, os redirecionamentos e a abertura de um PDF.
+
 As tabelas são criadas de forma idempotente na primeira inicialização. O SQLite usa WAL, chaves estrangeiras e `busy_timeout`.
 
 ## Backup e restauração
@@ -63,7 +69,7 @@ As tabelas são criadas de forma idempotente na primeira inicialização. O SQLi
 pnpm backup
 ```
 
-Na implantação do relatório semanal de 11/12/2026, a inicialização grava `/app/backups/gaya-before-weekly-report-20261211.tar.gz` antes da migração quando encontra uma base existente. O processo verifica a integridade da cópia SQLite e publica o arquivo no volume somente após concluir a compactação. Outras inicializações reutilizam o marcador da liberação (a presença do arquivo).
+Na implantação das revisões de 18/12/2026, a inicialização grava `/app/backups/gaya-before-report-revisions-20261218.tar.gz` quando encontra uma base existente. O processo verifica a integridade da cópia SQLite e publica o arquivo no volume somente após concluir a compactação. Outras inicializações reutilizam o marcador da liberação (a presença do arquivo).
 
 O comando cria uma cópia consistente do SQLite com `VACUUM INTO`, inclui o armazenamento e gera `backups/gaya-DATA.tar.gz`. Para restaurar, pare o aplicativo, preserve uma cópia dos volumes atuais, extraia `gaya.sqlite` em `/app/data` e `storage/` em `/app/storage`, confira proprietário/permissões e reinicie. Nunca restaure sobre uma instância em escrita.
 

@@ -21,8 +21,8 @@ function figures(layout:WeeklyLayout,images:Figure[],comment:string,hasAudio=fal
     const height=Math.min(count===1?400:244,Math.floor((bottom-doc.y-reserve)/count)-30);
     for(const {label,photo} of images.slice(index,index+count)){
       const y=doc.y;
-      doc.font('Helvetica-Bold').fontSize(9).fillColor(muted).text(safePdfText(label),left,y,{width,lineBreak:false});
-      const top=y+15;
+      if(label)doc.font('Helvetica-Bold').fontSize(9).fillColor(muted).text(safePdfText(label),left,y,{width,lineBreak:false});
+      const top=label?y+15:y;
       doc.roundedRect(left,top,width,height,5).lineWidth(.65).fillAndStroke('#F6F8F7',line);
       try{
         if(!photo)throw new Error('Arquivo ausente');
@@ -46,16 +46,15 @@ export function renderWeeklyPhotos(layout:WeeklyLayout,photos:WeeklyPhoto[],comm
 export function renderWeeklyEvidence(layout:WeeklyLayout,item:FilledItem,photos:WeeklyPhoto[]){
   const {doc}=layout;
   const own=photos.filter(photo=>photo.item_id===item.id);
-  const position=item.response_type==='POSITION';
-  if(position||item.response_type==='OBSERVATION'){
+  if(item.response_type==='POSITION'){
     const entries=item.details.entries||[],attachments=new Map(own.map(photo=>[photo.id,photo]));
-    const categories=position?[...positionCategories,...new Set(entries.map(e=>e.category).filter(c=>!positionCategories.some(known=>known===c)))]:[''];
+    const categories=[...positionCategories,...new Set(entries.map(e=>e.category).filter(c=>!positionCategories.some(known=>known===c)))];
     for(const category of categories){
-      entries.filter(entry=>!position||entry.category===category).forEach((entry,index)=>{
-        layout.page(position?'Verificação de posições':'Observações gerais');
-        layout.title(`${position?'Posição':'Observação'} ${index+1}`,category||undefined);
-        const photos=entry.photos.map((id,i)=>({label:position?'Foto do problema':`Foto ${i+1}`,photo:attachments.get(id)}));
-        if(entry.labelPhoto)photos.push({label:'Foto da etiqueta da posição',photo:attachments.get(entry.labelPhoto)});
+      entries.filter(entry=>entry.category===category).forEach((entry,index)=>{
+        layout.page('Verificação de posições');
+        layout.title(`Verificação de Posição ${index+1}`,category);
+        const photos=entry.photos.map(id=>({label:'',photo:attachments.get(id)}));
+        if(entry.labelPhoto)photos.push({label:'',photo:attachments.get(entry.labelPhoto)});
         figures(layout,photos,entry.comment||'',Boolean(entry.audio));
       });
     }

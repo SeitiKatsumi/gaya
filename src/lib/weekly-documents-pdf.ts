@@ -4,12 +4,12 @@ import type {WeeklyLayout} from './weekly-pdf-layout.ts';
 
 const left=44, width=507, bottom=760, padding=5, lineHeight=10.8;
 const columns=[
-  {title:'Documento',width:146},
-  {title:'Presente e vigente?',width:55},
-  {title:'Disponibilização',width:87},
-  {title:'Vencimento',width:63},
-  {title:'Periodicidade',width:99},
-  {title:'Exemplares em pasta',width:57},
+  {title:'DOCUMENTO',width:135},
+  {title:'PRESENTE E VIGENTE?',width:65},
+  {title:'VIGENTE EM PASTA?',width:76},
+  {title:'VENCIMENTO',width:65},
+  {title:'PERIODICIDADE',width:87},
+  {title:'N.º DE EXEMPLARES PARA MANTER EM PASTA',width:79},
 ];
 const ink='#173B4D', muted='#526971', green='#28644B', rule='#D1DFD9';
 
@@ -35,8 +35,8 @@ function linesFor(doc:PDFKit.PDFDocument,value:string,available:number){
 export function renderWeeklyDocuments(layout:WeeklyLayout,items:FilledItem[]){
   if(!items.length)return;
   const {doc}=layout;
-  const section='Verificação da documentação regulatória';
-  const categoryHeight=23,headerHeight=31;
+  const section='Verificação da Documentação Regulatória';
+  const categoryHeight=23,headerHeight=46;
   let category='';
   function heading(){
     const top=doc.y;
@@ -46,7 +46,7 @@ export function renderWeeklyDocuments(layout:WeeklyLayout,items:FilledItem[]){
     for(const column of columns){
       const inner=column.width-2*padding;
       const height=doc.heightOfString(column.title,{width:inner});
-      doc.text(column.title,x+padding,top+(headerHeight-height)/2,{width:inner});
+      doc.text(column.title,x+padding,top+(headerHeight-height)/2,{width:inner,align:'center'});
       x+=column.width;
     }
     doc.y=top+headerHeight;
@@ -56,7 +56,7 @@ export function renderWeeklyDocuments(layout:WeeklyLayout,items:FilledItem[]){
     doc.rect(left,top,width,categoryHeight).fill('#E9F2ED');
     doc.rect(left,top,3,categoryHeight).fill(green);
     doc.font('Helvetica-Bold').fontSize(9).fillColor(green)
-      .text(safePdfText(category),left+8,top+6,{width:width-16,lineBreak:false});
+      .text(safePdfText(category.toLocaleUpperCase('pt-BR')),left+8,top+6,{width:width-16,lineBreak:false});
     doc.y=top+categoryHeight;
   }
   function newPage(){

@@ -10,7 +10,7 @@ import {backup} from './backup.ts';
 const database=path.resolve(process.env.DATABASE_URL?.replace(/^file:/,'')||'data/gaya.sqlite');
 const storage=path.resolve(process.env.STORAGE_PATH||'storage');
 const backups=path.resolve(process.env.BACKUP_PATH||'backups');
-const releaseArchive=path.join(backups,'gaya-before-weekly-report-20261211.tar.gz');
+const releaseArchive=path.join(backups,'gaya-before-report-revisions-20261218.tar.gz');
 if(fs.existsSync(database)&&!fs.existsSync(releaseArchive))backup(database,storage,releaseArchive);
 const marker=path.join(backups,'gaya-scope-20261005.complete');
 if(!fs.existsSync(marker)){

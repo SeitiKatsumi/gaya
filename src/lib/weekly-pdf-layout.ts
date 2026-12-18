@@ -50,7 +50,7 @@ export function weeklyPageFurniture(doc:PDFKit.PDFDocument,code:string,sections:
   for(let i=0;i<pages.count;i++){
     doc.switchToPage(pages.start+i);
     const cover=i===0,color=cover?'#FFFFFF':weeklyMuted;
-    if(cover)doc.rect(0,782,doc.page.width,doc.page.height-782).fill('#244F43');
+    if(cover)doc.rect(-1,781,doc.page.width+2,doc.page.height-780).fill('#244F43');
     else{
       doc.image(logo,44,24,{fit:[91,36]});
       doc.font('Helvetica-Bold').fontSize(9).fillColor(weeklyGreen)

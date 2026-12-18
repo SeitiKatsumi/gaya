@@ -19,7 +19,7 @@ export default async function SentReports({searchParams}:{searchParams:Promise<{
     <section className="card"><form className="search-form" method="get"><div className="field"><label htmlFor="sent-unit-code">CÓDIGO DA UNIDADE</label><input id="sent-unit-code" name="codigo" defaultValue={code} placeholder="Filtrar pelo código da unidade"/></div><button className="btn btn-soft">Filtrar</button>{code&&<Link className="btn btn-ghost" href="/relatorios-enviados">Limpar</Link>}</form>
 <div className="report-table-scroll visit-list" tabIndex={0} role="region" aria-label="Relatórios enviados"><table className="report-table"><thead><tr><th>Código da Unidade</th><th>Data de Envio</th><th>Autor<br/>(Responsável Técnico)</th><th>Arquivo</th></tr></thead><tbody>
   {user.role==='SUPER_ADMIN'&&<tr id="exemplo-semanal">
-    <td data-label="Relatório"><b>Relatório semanal de exemplo</b><small>Demonstração · 8 páginas e 4 fotos</small></td>
+    <td data-label="Relatório"><b>Relatório semanal de exemplo</b><small>Demonstração · 7 páginas e 4 fotos</small></td>
     <td data-label="Envio">Exemplo para consulta</td>
     <td data-label="Autor">Gaya Ambiental</td>
     <td data-label="Arquivo"><a className="btn btn-soft" href="/api/reports/exemplo-semanal" target="_blank" rel="noopener">Abrir PDF</a></td>
